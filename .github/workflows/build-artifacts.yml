@@ -265,12 +265,12 @@ jobs:
         run: |
           set -euo pipefail
           notes="$(cat <<'EOF'
-          ## 安装包说明
+          ## About these downloads
 
-          - Android APK 同时适配手机和平板，使用测试签名，可直接用于安装测试。
-          - Android AAB 为未签名构建验证产物，不能直接上传 Google Play。
-          - iOS/iPadOS IPA 是 iPhone 与 iPad 通用的未签名验证产物，不能直接安装到普通设备。
-          - Windows 与 macOS 安装包尚未进行商业代码签名，系统可能显示安全提示。
+          - The Android APK works on phones and tablets. It uses a test signature and can be installed for testing.
+          - The Android AAB is unsigned and cannot be uploaded to Google Play as is.
+          - The iOS/iPadOS IPA (iPhone and iPad) is unsigned and cannot be installed on normal devices.
+          - The Windows and macOS installers are not code-signed, so the system may show a security warning.
           EOF
           )"
 
@@ -279,7 +279,7 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" release-assets/* \
               --verify-tag \
-              --title "星芽奇旅 $GITHUB_REF_NAME" \
+              --title "Tara Trails $GITHUB_REF_NAME" \
               --notes "$notes" \
               --generate-notes
           fi

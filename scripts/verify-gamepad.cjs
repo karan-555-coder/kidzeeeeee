@@ -7,7 +7,7 @@ app.whenReady().then(async () => {
   const window = new BrowserWindow({
     width: 1280,
     height: 720,
-    title: '星芽奇旅 - 手柄验证',
+    title: 'Tara Trails - Gamepad check',
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,

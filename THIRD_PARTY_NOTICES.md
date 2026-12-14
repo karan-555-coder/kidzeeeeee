@@ -16,7 +16,7 @@ follow the ShareAlike requirement.
 ## tetris-engine
 
 `tetris-engine` version 1.2.18 provides the rule and board-state engine for the
-child-friendly “彩虹方块” game. Phaser renders the interface and controls.
+child-friendly “Rainbow Blocks” game. Phaser renders the interface and controls.
 
 - Source: https://github.com/petelinmn/tetris-engine
 - License: ISC
@@ -31,7 +31,7 @@ the existing React and Phaser game bundle remains the shared application code.
 
 ## Three.js
 
-Three.js renders the original low-poly 3D world used by the “星芽拉力赛”
+Three.js renders the original low-poly 3D world used by the “Rickshaw Race”
 game. Phaser continues to provide the game navigation, HUD, touch controls, and
 input integration.
 
