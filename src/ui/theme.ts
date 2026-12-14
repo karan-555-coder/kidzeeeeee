@@ -25,7 +25,7 @@ export function textStyle(size: number, color: string = PALETTE.ink, bold = true
   return { fontSize: `${size}px`, color, fontFamily: FONT, fontStyle: bold ? 'bold' : 'normal' }
 }
 
-/** Lighten (amount > 0) or darken (amount < 0) a colour. */
+/** Lighten (amount > 0) or darken (amount < 0) a color. */
 export function shade(color: number, amount: number) {
   const c = Phaser.Display.Color.IntegerToColor(color)
   const mix = (v: number) => Phaser.Math.Clamp(Math.round(amount >= 0 ? v + (255 - v) * amount : v * (1 + amount)), 0, 255)
@@ -125,7 +125,7 @@ export interface CandyCard {
 }
 
 /**
- * A rounded "candy" card: drop shadow, white body, optional coloured header band,
+ * A rounded "candy" card: drop shadow, white body, optional colored header band,
  * glowing selection ring and a springy press animation.
  */
 export function createCandyCard(scene: Phaser.Scene, x: number, y: number, w: number, h: number, color: number, onPress: () => void, band = 0): CandyCard {

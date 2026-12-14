@@ -144,7 +144,7 @@ export class AudioManager {
     return this.audioContext.state === 'running'
   }
 
-  async isSpeechAvailable(language = 'en-IN') {
+  async isSpeechAvailable(language = 'en-US') {
     if (Capacitor.isNativePlatform()) {
       if (this.nativeSpeechSupported) return true
       try {
@@ -213,7 +213,7 @@ export class AudioManager {
     return this.musicTimer !== undefined && this.audioContext?.state === 'running' && !this.muted
   }
 
-  speak(text: string, rate = 0.8, pitch = 1.1, language = 'en-IN') {
+  speak(text: string, rate = 0.8, pitch = 1.1, language = 'en-US') {
     if (this.muted || !text.trim()) return
     const request = ++this.speechRequest
     this.speaking = true

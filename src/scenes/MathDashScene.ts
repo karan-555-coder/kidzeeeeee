@@ -190,7 +190,7 @@ export class MathDashScene extends Phaser.Scene {
       new Phaser.Math.Vector2(cx - ROAD_TOP / 2, HORIZON_Y), new Phaser.Math.Vector2(cx + ROAD_TOP / 2, HORIZON_Y),
       new Phaser.Math.Vector2(cx + ROAD_BOTTOM / 2, BOTTOM_Y), new Phaser.Math.Vector2(cx - ROAD_BOTTOM / 2, BOTTOM_Y),
     ], true)
-    // Dashed centre line moving towards the player.
+    // Dashed center line moving towards the player.
     g.fillStyle(0xFFFFFF, 0.9)
     for (let i = 0; i < 8; i++) {
       const z1 = (i / 8 + this.stripeOffset / 8 * 2) % 1
@@ -325,7 +325,7 @@ export class MathDashScene extends Phaser.Scene {
       title: stars === 3 ? 'Math Dash champion! 🏆' : 'Great running! 🏃',
       detail: `${this.correct} of ${QUESTIONS} right · crew of ${this.crew}`,
       color: 0xFF4F9A,
-      speech: stars === 3 ? 'Wow! You are a super fast maths champion!' : 'Great running! Practice makes perfect!',
+      speech: stars === 3 ? 'Wow! You are a super fast math champion!' : 'Great running! Practice makes perfect!',
       resultProfile: CONTROL_PROFILES.learnResult,
       onExit: () => this.leave(),
     })

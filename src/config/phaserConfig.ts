@@ -19,7 +19,7 @@ import { BeatBubblesScene } from '../scenes/BeatBubblesScene'
 import { NumberMergeScene } from '../scenes/NumberMergeScene'
 import { WordDetectiveScene } from '../scenes/WordDetectiveScene'
 import { MathDashScene } from '../scenes/MathDashScene'
-import { ColourSortScene } from '../scenes/ColourSortScene'
+import { ColorSortScene } from '../scenes/ColorSortScene'
 
 export function createPhaserConfig(parent: string | HTMLElement): Phaser.Types.Core.GameConfig {
   return {
@@ -33,7 +33,7 @@ export function createPhaserConfig(parent: string | HTMLElement): Phaser.Types.C
       width: 1280,
       height: 720,
     },
-    scene: [BootScene, IntroScene, AdventureMapScene, MathGardenScene, ForestCompareScene, SoundHarborScene, RewardScene, CompanionScene, LearningHubScene, LearningQuestScene, RelaxationHubScene, ThunderFlightScene, WhackAMoleScene, RainbowBlocksScene, TinyRaceScene, VibeMatchScene, BeatBubblesScene, NumberMergeScene, WordDetectiveScene, MathDashScene, ColourSortScene],
+    scene: [BootScene, IntroScene, AdventureMapScene, MathGardenScene, ForestCompareScene, SoundHarborScene, RewardScene, CompanionScene, LearningHubScene, LearningQuestScene, RelaxationHubScene, ThunderFlightScene, WhackAMoleScene, RainbowBlocksScene, TinyRaceScene, VibeMatchScene, BeatBubblesScene, NumberMergeScene, WordDetectiveScene, MathDashScene, ColorSortScene],
     input: {
       gamepad: true,
       keyboard: true,

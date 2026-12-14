@@ -105,9 +105,9 @@ export class AdventureMapScene extends Phaser.Scene {
     this.dismissPopup = null
     this.time.delayedCall(700, () => {
       this.dismissPopup = maybeShowDailyStreak(this, () => { this.dismissPopup = null })
-      if (!this.dismissPopup) this.tara.say('Namaste! Tap an island,\nthen tap "Let\'s go!"', 4200)
+      if (!this.dismissPopup) this.tara.say('Hi there! Tap an island,\nthen tap "Let\'s go!"', 4200)
     })
-    audioManager.speak('Namaste! Welcome to Tara Trails. Pick an island to start exploring.')
+    audioManager.speak('Hi there! Welcome to Tara Trails. Pick an island to start exploring.')
   }
 
   update(time: number) {
@@ -283,7 +283,7 @@ export class AdventureMapScene extends Phaser.Scene {
     island.add(this.drawIslandBase(world.primaryColor))
     if (module === 'math') this.decorateMangoGarden(island)
     if (module === 'comparison') this.decorateBanyanForest(island)
-    if (module === 'pinyin') this.decorateMonsoonHarbour(island)
+    if (module === 'pinyin') this.decorateMonsoonHarbor(island)
 
     const hit = this.add.ellipse(0, -50, 280, 260, 0xFFFFFF, 0.001).setInteractive({ useHandCursor: true })
     island.add(hit)
@@ -422,7 +422,7 @@ export class AdventureMapScene extends Phaser.Scene {
     this.tweens.add({ targets: signs, scale: { from: 0.9, to: 1.12 }, duration: 900, yoyo: true, repeat: -1 })
   }
 
-  private decorateMonsoonHarbour(island: Phaser.GameObjects.Container) {
+  private decorateMonsoonHarbor(island: Phaser.GameObjects.Container) {
     const g = this.add.graphics()
     // Little hut.
     g.fillStyle(0xFDE68A, 1)

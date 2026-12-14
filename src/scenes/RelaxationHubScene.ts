@@ -6,8 +6,8 @@ import { addOrb, addPageTitle, addTag, createGlassCard, createHud, createNeonBut
 import { enableTapSparkles } from '../ui/theme'
 
 type RelaxationGameKey = 'ThunderFlightScene' | 'WhackAMoleScene' | 'RainbowBlocksScene' | 'TinyRaceScene' | 'VibeMatchScene' | 'BeatBubblesScene'
-  | 'NumberMergeScene' | 'WordDetectiveScene' | 'MathDashScene' | 'ColourSortScene'
-type Category = 'all' | 'maths' | 'words' | 'arcade' | 'chill'
+  | 'NumberMergeScene' | 'WordDetectiveScene' | 'MathDashScene' | 'ColorSortScene'
+type Category = 'all' | 'math' | 'words' | 'arcade' | 'chill'
 
 interface GameInfo {
   key: RelaxationGameKey
@@ -21,10 +21,10 @@ interface GameInfo {
 }
 
 const GAMES: GameInfo[] = [
-  { key: 'MathDashScene', icon: '🏃', name: 'Math Dash', description: 'Run through the gate with the right answer and grow your crew!', skill: '➕ Adding · ➖ Taking away', color: NEON.hotPink, category: 'maths', trending: true },
-  { key: 'NumberMergeScene', icon: '🔢', name: 'Number Merge', description: 'Slide and join numbers. 2+2=4… can you reach 64?', skill: '✖️ Doubling · ➕ Adding', color: NEON.violet, category: 'maths', trending: true },
-  { key: 'WordDetectiveScene', icon: '🕵️', name: 'Word Detective', description: 'Spell the picture word using colour clues.', skill: '🔤 Spelling · Phonics', color: 0x14B8A6, category: 'words', trending: true },
-  { key: 'ColourSortScene', icon: '🎨', name: 'Colour Sort', description: 'Sort the balls into tubes and learn colour names.', skill: '🌈 Colours · 🧠 Logic', color: NEON.orange, category: 'chill', trending: true },
+  { key: 'MathDashScene', icon: '🏃', name: 'Math Dash', description: 'Run through the gate with the right answer and grow your crew!', skill: '➕ Adding · ➖ Taking away', color: NEON.hotPink, category: 'math', trending: true },
+  { key: 'NumberMergeScene', icon: '🔢', name: 'Number Merge', description: 'Slide and join numbers. 2+2=4… can you reach 64?', skill: '✖️ Doubling · ➕ Adding', color: NEON.violet, category: 'math', trending: true },
+  { key: 'WordDetectiveScene', icon: '🕵️', name: 'Word Detective', description: 'Spell the picture word using color clues.', skill: '🔤 Spelling · Phonics', color: 0x14B8A6, category: 'words', trending: true },
+  { key: 'ColorSortScene', icon: '🎨', name: 'Color Sort', description: 'Sort the balls into tubes and learn color names.', skill: '🌈 Colors · 🧠 Logic', color: NEON.orange, category: 'chill', trending: true },
   { key: 'VibeMatchScene', icon: '✨', name: 'Vibe Match', description: 'Flip cards and find the emoji pairs.', skill: '🧠 Memory', color: NEON.pink, category: 'chill' },
   { key: 'BeatBubblesScene', icon: '🎧', name: 'Beat Bubbles', description: 'Pop neon bubbles on the beat.', skill: '🎵 Rhythm', color: 0x6366F1, category: 'arcade' },
   { key: 'ThunderFlightScene', icon: '⚡', name: 'Thunder Flight', description: 'Zap the sky and grab power-ups.', skill: '🎯 Focus', color: 0x3B82F6, category: 'arcade' },
@@ -35,7 +35,7 @@ const GAMES: GameInfo[] = [
 
 const CATEGORIES: Array<{ key: Category; label: string }> = [
   { key: 'all', label: '✨ All' },
-  { key: 'maths', label: '🧮 Maths' },
+  { key: 'math', label: '🧮 Math' },
   { key: 'words', label: '🔤 Words' },
   { key: 'arcade', label: '🕹️ Arcade' },
   { key: 'chill', label: '😌 Chill' },
@@ -190,7 +190,7 @@ export class RelaxationHubScene extends Phaser.Scene {
       return
     }
     if (action === GameAction.OPTION_1) return this.setCategory('all')
-    if (action === GameAction.OPTION_2) return this.setCategory('maths')
+    if (action === GameAction.OPTION_2) return this.setCategory('math')
     if (action === GameAction.OPTION_3) return this.setCategory('words')
     if (action === GameAction.OPTION_4) return this.setCategory('arcade')
 

@@ -6,7 +6,7 @@ import { createTara } from '../ui/mascot'
 import { confetti, enableTapSparkles, FONT, textStyle } from '../ui/theme'
 
 // Animated title screen: twilight sky, Tara flies in, the logo bounces in
-// letter by letter in rainbow colours, and fireworks pop in the background.
+// letter by letter in rainbow colors, and fireworks pop in the background.
 
 const LOGO = 'Tara Trails'
 const RAINBOW = ['#FF4F9A', '#FF9F1C', '#FACC15', '#4ADE80', '#38BDF8', '#A78BFA']
@@ -61,7 +61,7 @@ export class IntroScene extends Phaser.Scene {
       ease: 'Back.easeOut',
       onComplete: () => {
         tara.container.setAngle(0)
-        tara.say('Namaste! I am Tara ⭐\nLet\'s learn and play!', 5000)
+        tara.say('Hi! I am Tara ⭐\nLet\'s learn and play!', 5000)
       },
     })
 

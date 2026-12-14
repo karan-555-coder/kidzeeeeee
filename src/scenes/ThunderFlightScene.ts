@@ -665,7 +665,7 @@ export class ThunderFlightScene extends Phaser.Scene {
     if (starsEarned > 0) useGameStore.getState().addStars(starsEarned)
     const panel = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, 480, 240, 0xFFFFFF, 0.97)
       .setStrokeStyle(4, success ? 0xF7D857 : 0x668FDB)
-    this.add.text(panel.x, panel.y - 66, success ? 'Sky saved!' : 'The ship is resting in the harbour', {
+    this.add.text(panel.x, panel.y - 66, success ? 'Sky saved!' : 'The ship is resting in the harbor', {
       fontSize: '32px',
       color: '#304A66',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',

@@ -42,7 +42,7 @@ export class SoundHarborScene extends Phaser.Scene {
 
     this.add.rectangle(width / 2, 0, width, 92, 0xFFE0EC, 1).setOrigin(0.5, 0)
     this.createBackButton()
-    this.add.text(width / 2, 26, `Monsoon Harbour · ${node.title}`, {
+    this.add.text(width / 2, 26, `Monsoon Harbor · ${node.title}`, {
       fontSize: '28px',
       color: '#A53460',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',

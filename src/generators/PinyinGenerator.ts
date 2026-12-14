@@ -10,23 +10,23 @@ export interface PinyinQuestion {
   activity: PinyinActivity
 }
 
-// Letters with Indian-flavoured picture clues, grouped by difficulty level.
+// Letters with Indian-flavored picture clues, grouped by difficulty level.
 const PINYIN_DATA = [
   // Lv1: Vowels
-  { pinyin: 'A', image: '🥭', level: 1 }, // aam (mango)
+  { pinyin: 'A', image: '🍎', level: 1 }, // apple
   { pinyin: 'E', image: '🐘', level: 1 }, // elephant
   { pinyin: 'I', image: '🍦', level: 1 }, // ice cream
   { pinyin: 'O', image: '🦉', level: 1 }, // owl
   { pinyin: 'U', image: '☂️', level: 1 }, // umbrella
   // Lv2
-  { pinyin: 'B', image: '🏏', level: 2 }, // bat
+  { pinyin: 'B', image: '🐻', level: 2 }, // bear
   { pinyin: 'P', image: '🦚', level: 2 }, // peacock
   { pinyin: 'M', image: '🐒', level: 2 }, // monkey
   { pinyin: 'F', image: '🐟', level: 2 }, // fish
   // Lv3
-  { pinyin: 'D', image: '🪔', level: 3 }, // diya
+  { pinyin: 'D', image: '🦆', level: 3 }, // duck
   { pinyin: 'T', image: '🐯', level: 3 }, // tiger
-  { pinyin: 'N', image: '🥥', level: 3 }, // nariyal / nut
+  { pinyin: 'N', image: '🪺', level: 3 }, // nest
   { pinyin: 'L', image: '🦁', level: 3 }, // lion
   // Lv4
   { pinyin: 'G', image: '🐐', level: 4 }, // goat

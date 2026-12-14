@@ -6,7 +6,7 @@ import { addStatChip, setupGameScreen, showResultPanel } from '../ui/gameKit'
 import { popHype, SKIES, textStyle } from '../ui/theme'
 
 // Number Merge: slide the tiles, two equal numbers add up into one.
-// Kids practise doubling and addition (2+2=4, 4+4=8 … all the way to 64).
+// Kids practice doubling and addition (2+2=4, 4+4=8 … all the way to 64).
 
 const SIZE = 4
 const TILE = 104
@@ -281,10 +281,10 @@ export class NumberMergeScene extends Phaser.Scene {
     const stars = won ? 3 : this.best >= 32 ? 2 : 1
     showResultPanel(this, {
       stars,
-      title: won ? 'You made 64! Maths star! 🏆' : `Great try! Best tile: ${this.best}`,
+      title: won ? 'You made 64! Math star! 🏆' : `Great try! Best tile: ${this.best}`,
       detail: `${this.moves} moves · ${this.sumsLearned.size} new sums learned`,
       color: 0xA855F7,
-      speech: won ? 'Wow! You made sixty four! You are a maths superstar!' : 'Great adding! Try again to reach sixty four!',
+      speech: won ? 'Wow! You made sixty four! You are a math superstar!' : 'Great adding! Try again to reach sixty four!',
       resultProfile: CONTROL_PROFILES.learnResult,
       onExit: () => this.leave(),
     })

@@ -5,8 +5,8 @@ import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { addStatChip, setupGameScreen, showResultPanel } from '../ui/gameKit'
 import { confetti, popHype, SKIES, textStyle } from '../ui/theme'
 
-// Word Detective: a colour-clue word puzzle for kids.
-// Look at the picture, spell the 4-letter word. Green = right spot, yellow = in the word, grey = not in it.
+// Word Detective: a color-clue word puzzle for kids.
+// Look at the picture, spell the 4-letter word. Green = right spot, yellow = in the word, gray = not in it.
 
 const WORDS: Array<{ word: string; emoji: string }> = [
   { word: 'LION', emoji: '🦁' }, { word: 'FISH', emoji: '🐟' }, { word: 'BOOK', emoji: '📚' }, { word: 'CAKE', emoji: '🎂' },
@@ -23,8 +23,8 @@ const LETTERS = 4
 const CELL = 54
 const CELL_GAP = 7
 const KEY_ROWS = ['QWERTYUIOP', 'ASDFGHJKL', '<ZXCVBNM>']
-const COLORS = { green: 0x22C55E, yellow: 0xF59E0B, grey: 0x8A84A8, empty: 0xFFFFFF }
-type Mark = 'green' | 'yellow' | 'grey'
+const COLORS = { green: 0x22C55E, yellow: 0xF59E0B, gray: 0x8A84A8, empty: 0xFFFFFF }
+type Mark = 'green' | 'yellow' | 'gray'
 
 export class WordDetectiveScene extends Phaser.Scene {
   private words: Array<{ word: string; emoji: string }> = []
@@ -207,7 +207,7 @@ export class WordDetectiveScene extends Phaser.Scene {
   }
 
   private evaluate(guess: string, answer: string): Mark[] {
-    const marks: Mark[] = Array(LETTERS).fill('grey')
+    const marks: Mark[] = Array(LETTERS).fill('gray')
     const remaining: Record<string, number> = {}
     for (let i = 0; i < LETTERS; i++) {
       if (guess[i] === answer[i]) marks[i] = 'green'
@@ -235,7 +235,7 @@ export class WordDetectiveScene extends Phaser.Scene {
     const answer = this.words[this.round].word
     const guess = this.current
     const marks = this.evaluate(guess, answer)
-    const rank: Record<Mark, number> = { grey: 0, yellow: 1, green: 2 }
+    const rank: Record<Mark, number> = { gray: 0, yellow: 1, green: 2 }
     this.cells[this.row].forEach((cell, i) => {
       this.time.delayedCall(i * 180, () => {
         this.tweens.add({
@@ -299,7 +299,7 @@ export class WordDetectiveScene extends Phaser.Scene {
       title: this.solved === ROUNDS ? 'Super Word Detective! 🕵️' : 'Nice detective work! 🔍',
       detail: `You spelled ${this.solved} of ${ROUNDS} words`,
       color: 0x14B8A6,
-      speech: this.solved === ROUNDS ? 'Amazing! You solved every word!' : 'Good job! Keep practising your spelling!',
+      speech: this.solved === ROUNDS ? 'Amazing! You solved every word!' : 'Good job! Keep practicing your spelling!',
       resultProfile: CONTROL_PROFILES.learnResult,
       onExit: () => this.leave(),
     })
