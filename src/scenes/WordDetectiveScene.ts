@@ -4,6 +4,7 @@ import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { addStatChip, setupGameScreen, showResultPanel } from '../ui/gameKit'
 import { confetti, popHype, SKIES, textStyle } from '../ui/theme'
+import { stage, takeCarried } from '../ui/stage'
 
 // Word Detective: a color-clue word puzzle for kids.
 // Look at the picture, spell the 4-letter word. Green = right spot, yellow = in the word, gray = not in it.
@@ -14,13 +15,12 @@ const WORDS: Array<{ word: string; emoji: string }> = [
   { word: 'TREE', emoji: '🌳' }, { word: 'FROG', emoji: '🐸' }, { word: 'BOAT', emoji: '⛵' }, { word: 'BELL', emoji: '🔔' },
   { word: 'DRUM', emoji: '🥁' }, { word: 'DUCK', emoji: '🦆' }, { word: 'MOON', emoji: '🌙' }, { word: 'RAIN', emoji: '🌧️' },
   { word: 'ROSE', emoji: '🌹' }, { word: 'SHIP', emoji: '🚢' }, { word: 'SOCK', emoji: '🧦' }, { word: 'GOAT', emoji: '🐐' },
-  { word: 'BEAR', emoji: '🐻' }, { word: 'CORN', emoji: '🌽' }, { word: 'NEST', emoji: '🪺' }, { word: 'RICE', emoji: '🍚' },
+  { word: 'BEAR', emoji: '🐻' }, { word: 'CORN', emoji: '🌽' }, { word: 'NOSE', emoji: '👃' }, { word: 'RICE', emoji: '🍚' },
   { word: 'BALL', emoji: '⚽' }, { word: 'CART', emoji: '🛒' }, { word: 'DOOR', emoji: '🚪' }, { word: 'HAND', emoji: '✋' },
 ]
 const ROUNDS = 3
 const TRIES = 6
 const LETTERS = 4
-const CELL = 54
 const CELL_GAP = 7
 const KEY_ROWS = ['QWERTYUIOP', 'ASDFGHJKL', '<ZXCVBNM>']
 const COLORS = { green: 0x22C55E, yellow: 0xF59E0B, gray: 0x8A84A8, empty: 0xFFFFFF }
@@ -31,11 +31,14 @@ export class WordDetectiveScene extends Phaser.Scene {
   private round = 0
   private solved = 0
   private row = 0
+  private guesses: string[] = []
+  private cellSize = 54
+  private boardTop = 140
   private current = ''
   private busy = false
   private finished = false
   private cells: Array<Array<{ bg: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; x: number; y: number }>> = []
-  private keys = new Map<string, { bg: Phaser.GameObjects.Graphics; w: number; x: number; y: number; mark?: Mark }>()
+  private keys = new Map<string, { bg: Phaser.GameObjects.Graphics; w: number; h: number; x: number; y: number; mark?: Mark }>()
   private clue!: Phaser.GameObjects.Text
   private roundText!: Phaser.GameObjects.Text
   private solvedText!: Phaser.GameObjects.Text
@@ -47,9 +50,13 @@ export class WordDetectiveScene extends Phaser.Scene {
   }
 
   create() {
-    this.words = Phaser.Utils.Array.Shuffle([...WORDS]).slice(0, ROUNDS)
-    this.round = 0
-    this.solved = 0
+    const { portrait } = stage(this)
+    const carried = takeCarried<{ words: typeof WORDS; round: number; solved: number; guesses: string[]; current: string }>(this)
+    this.cellSize = portrait ? 66 : 54
+    this.boardTop = portrait ? 548 : 140
+    this.words = carried?.words ?? Phaser.Utils.Array.Shuffle([...WORDS]).slice(0, ROUNDS)
+    this.round = carried?.round ?? 0
+    this.solved = carried?.solved ?? 0
     this.finished = false
     this.keys = new Map()
 
@@ -57,6 +64,7 @@ export class WordDetectiveScene extends Phaser.Scene {
     this.createCluePanel()
     this.createKeyboard()
     this.startRound()
+    if (carried) this.restoreGuesses(carried.guesses, carried.current)
 
     inputManager.setControlProfile(CONTROL_PROFILES.wordPlay)
     this.cleanupInput = inputManager.onInput((action) => {
@@ -80,43 +88,75 @@ export class WordDetectiveScene extends Phaser.Scene {
     this.cameras.main.fadeIn(220)
   }
 
+  /** Keeps the word and the guesses when the device is turned. */
+  carryOver(): unknown {
+    if (this.busy || this.finished) return null
+    return { words: this.words, round: this.round, solved: this.solved, guesses: this.guesses, current: this.current }
+  }
+
+  private restoreGuesses(guesses: string[], current: string) {
+    const { word } = this.words[this.round]
+    guesses.forEach((guess, r) => {
+      this.evaluate(guess, word).forEach((mark, i) => {
+        const cell = this.cells[r][i]
+        cell.text.setText(guess[i]).setColor('#FFFFFF')
+        this.paintCell(cell.bg, cell.x, cell.y, mark, false)
+        this.markKey(guess[i], mark)
+      })
+    })
+    this.guesses = guesses
+    this.row = guesses.length
+    ;[...current].forEach((letter) => this.typeKey(letter))
+  }
+
+  private markKey(letter: string, mark: Mark) {
+    const rank: Record<Mark, number> = { gray: 0, yellow: 1, green: 2 }
+    const key = this.keys.get(letter)
+    if (!key || (key.mark && rank[mark] <= rank[key.mark])) return
+    key.mark = mark
+    this.paintKey(letter)
+  }
+
   private createCluePanel() {
-    const x = 175
-    const g = this.add.graphics()
+    const { width, portrait } = stage(this)
+    const x = portrait ? 210 : 175
+    const dy = portrait ? 82 : 0
+    const g = this.add.graphics({ y: dy })
     g.fillStyle(0x2B2350, 0.18)
     g.fillRoundedRect(x - 120, 140, 240, 260, 32)
     g.fillStyle(0xFFFFFF, 1)
     g.fillRoundedRect(x - 120, 132, 240, 260, 32)
     g.lineStyle(5, 0x14B8A6, 1)
     g.strokeRoundedRect(x - 120, 132, 240, 260, 32)
-    this.add.text(x, 162, 'Picture clue', textStyle(22, '#14B8A6')).setOrigin(0.5)
-    this.clue = this.add.text(x, 270, '', { fontSize: '120px', fontFamily: 'sans-serif' }).setOrigin(0.5)
+    this.add.text(x, 162 + dy, 'Picture clue', textStyle(22, '#14B8A6')).setOrigin(0.5)
+    this.clue = this.add.text(x, 270 + dy, '', { fontSize: '120px', fontFamily: 'sans-serif' }).setOrigin(0.5)
     this.tweens.add({ targets: this.clue, scale: { from: 0.95, to: 1.05 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
-    const hear = this.add.text(x, 365, '🔊 Hear it', textStyle(20, '#8B5CF6')).setOrigin(0.5).setInteractive({ useHandCursor: true })
+    const hear = this.add.text(x, 365 + dy, '🔊 Hear it', textStyle(20, '#8B5CF6')).setOrigin(0.5).setInteractive({ useHandCursor: true })
     hear.on('pointerdown', () => audioManager.speak(this.words[this.round]?.word.toLowerCase() ?? ''))
 
-    this.roundText = addStatChip(this, this.scale.width - 170, 170, '', 0xFFF4C2)
-    this.solvedText = addStatChip(this, this.scale.width - 170, 232, '')
-    this.add.text(this.scale.width - 170, 330, 'Type on the\nkeyboard or tap\nthe letters below', { ...textStyle(18, '#FFFFFF'), align: 'center' }).setOrigin(0.5)
+    this.roundText = addStatChip(this, width - (portrait ? 210 : 170), portrait ? 270 : 170, '', 0xFFF4C2)
+    this.solvedText = addStatChip(this, width - (portrait ? 210 : 170), portrait ? 336 : 232, '')
+    this.add.text(width - (portrait ? 210 : 170), portrait ? 420 : 330, 'Type on the\nkeyboard or tap\nthe letters below', { ...textStyle(portrait ? 21 : 18, '#FFFFFF'), align: 'center' }).setOrigin(0.5)
   }
 
   private startRound() {
     this.row = 0
+    this.guesses = []
     this.current = ''
     this.busy = false
     this.boardLayer?.destroy()
     this.boardLayer = this.add.container(0, 0)
     this.cells = []
-    const { width } = this.scale
-    const boardW = LETTERS * CELL + (LETTERS - 1) * CELL_GAP
-    const startX = width / 2 - boardW / 2 + CELL / 2
+    const { width } = stage(this)
+    const boardW = LETTERS * this.cellSize + (LETTERS - 1) * CELL_GAP
+    const startX = width / 2 - boardW / 2 + this.cellSize / 2
     for (let r = 0; r < TRIES; r++) {
       const rowCells = []
       for (let c = 0; c < LETTERS; c++) {
-        const x = startX + c * (CELL + CELL_GAP)
-        const y = 140 + r * (CELL + CELL_GAP)
+        const x = startX + c * (this.cellSize + CELL_GAP)
+        const y = this.boardTop + r * (this.cellSize + CELL_GAP)
         const bg = this.add.graphics()
-        const text = this.add.text(x, y + 1, '', textStyle(32, '#2B2350')).setOrigin(0.5)
+        const text = this.add.text(x, y + 1, '', textStyle(this.cellSize * 0.6, '#2B2350')).setOrigin(0.5)
         this.boardLayer.add([bg, text])
         rowCells.push({ bg, text, x, y })
         this.paintCell(bg, x, y, 'empty', false)
@@ -138,36 +178,37 @@ export class WordDetectiveScene extends Phaser.Scene {
     g.clear()
     const color = state === 'empty' ? COLORS.empty : COLORS[state]
     g.fillStyle(0x2B2350, 0.16)
-    g.fillRoundedRect(x - CELL / 2, y - CELL / 2 + 5, CELL, CELL, 14)
+    g.fillRoundedRect(x - this.cellSize / 2, y - this.cellSize / 2 + 5, this.cellSize, this.cellSize, 14)
     g.fillStyle(color, 1)
-    g.fillRoundedRect(x - CELL / 2, y - CELL / 2, CELL, CELL, 14)
+    g.fillRoundedRect(x - this.cellSize / 2, y - this.cellSize / 2, this.cellSize, this.cellSize, 14)
     g.lineStyle(active ? 4 : 3, active ? 0x8B5CF6 : state === 'empty' ? 0xD6D0EE : 0xFFFFFF, 1)
-    g.strokeRoundedRect(x - CELL / 2, y - CELL / 2, CELL, CELL, 14)
+    g.strokeRoundedRect(x - this.cellSize / 2, y - this.cellSize / 2, this.cellSize, this.cellSize, 14)
   }
 
   private createKeyboard() {
-    const { width } = this.scale
-    const keyW = 50
-    const keyH = 46
+    const { width } = stage(this)
+    const { portrait } = stage(this)
+    const keyW = portrait ? 63 : 50
+    const keyH = portrait ? 84 : 46
     const gap = 6
     KEY_ROWS.forEach((rowKeys, rowIndex) => {
-      const widths = [...rowKeys].map((k) => (k === '<' || k === '>' ? 80 : keyW))
+      const widths = [...rowKeys].map((k) => (k === '<' || k === '>' ? (portrait ? 92 : 80) : keyW))
       const total = widths.reduce((a, b) => a + b, 0) + gap * (rowKeys.length - 1)
       let x = width / 2 - total / 2
-      const y = 532 + rowIndex * (keyH + gap)
+      const y = (portrait ? 1035 : 532) + rowIndex * (keyH + gap + (portrait ? 4 : 0))
       ;[...rowKeys].forEach((letter, i) => {
         const w = widths[i]
         const cx = x + w / 2
         const bg = this.add.graphics()
         const label = letter === '<' ? '⌫' : letter === '>' ? 'Go ✓' : letter
-        this.add.text(cx, y + 1, label, textStyle(letter === '>' ? 20 : 22, '#FFFFFF')).setOrigin(0.5).setDepth(2)
+        this.add.text(cx, y + 1, label, textStyle((letter === '>' ? 20 : 22) + (portrait ? 8 : 0), '#FFFFFF')).setOrigin(0.5).setDepth(2)
         const hit = this.add.rectangle(cx, y, w, keyH, 0xFFFFFF, 0.001).setInteractive({ useHandCursor: true }).setDepth(3)
         hit.on('pointerdown', () => {
           this.tweens.add({ targets: bg, alpha: 0.6, duration: 60, yoyo: true })
           if (letter === '>') this.submit()
           else this.typeKey(letter)
         })
-        this.keys.set(letter, { bg, w, x: cx, y })
+        this.keys.set(letter, { bg, w, h: keyH, x: cx, y })
         this.paintKey(letter)
         x += w + gap
       })
@@ -181,11 +222,11 @@ export class WordDetectiveScene extends Phaser.Scene {
     const color = key.mark ? COLORS[key.mark] : base
     key.bg.clear()
     key.bg.fillStyle(0x2B2350, 0.25)
-    key.bg.fillRoundedRect(key.x - key.w / 2, key.y - 23 + 4, key.w, 46, 12)
+    key.bg.fillRoundedRect(key.x - key.w / 2, key.y - key.h / 2 + 4, key.w, key.h, 12)
     key.bg.fillStyle(color, 1)
-    key.bg.fillRoundedRect(key.x - key.w / 2, key.y - 23, key.w, 46, 12)
+    key.bg.fillRoundedRect(key.x - key.w / 2, key.y - key.h / 2, key.w, key.h, 12)
     key.bg.fillStyle(0xFFFFFF, 0.22)
-    key.bg.fillRoundedRect(key.x - key.w / 2 + 6, key.y - 20, key.w - 12, 10, 5)
+    key.bg.fillRoundedRect(key.x - key.w / 2 + 6, key.y - key.h / 2 + 3, key.w - 12, key.h * 0.22, 5)
   }
 
   private typeKey(letter: string) {
@@ -227,7 +268,7 @@ export class WordDetectiveScene extends Phaser.Scene {
     if (this.busy || this.finished) return
     if (this.current.length < LETTERS) {
       audioManager.playEffect('wrong')
-      popHype(this, this.scale.width / 2, 330, `Need ${LETTERS} letters!`, '#FFFFFF', 32)
+      popHype(this, stage(this).width / 2, this.boardTop + 190, `Need ${LETTERS} letters!`, '#FFFFFF', 32)
       this.tweens.add({ targets: this.cells[this.row].map((c) => c.text), x: '+=8', duration: 50, yoyo: true, repeat: 3 })
       return
     }
@@ -235,7 +276,7 @@ export class WordDetectiveScene extends Phaser.Scene {
     const answer = this.words[this.round].word
     const guess = this.current
     const marks = this.evaluate(guess, answer)
-    const rank: Record<Mark, number> = { gray: 0, yellow: 1, green: 2 }
+    this.guesses.push(guess)
     this.cells[this.row].forEach((cell, i) => {
       this.time.delayedCall(i * 180, () => {
         this.tweens.add({
@@ -249,11 +290,7 @@ export class WordDetectiveScene extends Phaser.Scene {
           },
         })
         audioManager.playEffect(marks[i] === 'green' ? 'collect' : marks[i] === 'yellow' ? 'tap' : 'move')
-        const key = this.keys.get(guess[i])
-        if (key && (!key.mark || rank[marks[i]] > rank[key.mark])) {
-          key.mark = marks[i]
-          this.paintKey(guess[i])
-        }
+        this.markKey(guess[i], marks[i])
       })
     })
     this.time.delayedCall(LETTERS * 180 + 250, () => {
@@ -262,7 +299,7 @@ export class WordDetectiveScene extends Phaser.Scene {
       this.current = ''
       if (this.row >= TRIES) return this.roundLost()
       const greens = marks.filter((m) => m === 'green').length
-      popHype(this, this.scale.width / 2, 330, greens >= 2 ? 'So close! 👀' : 'Keep going! 🔍', '#FFFFFF', 32)
+      popHype(this, stage(this).width / 2, this.boardTop + 190, greens >= 2 ? 'So close! 👀' : 'Keep going! 🔍', '#FFFFFF', 32)
       this.busy = false
     })
   }
@@ -270,15 +307,15 @@ export class WordDetectiveScene extends Phaser.Scene {
   private roundWon() {
     this.solved++
     const item = this.words[this.round]
-    confetti(this, this.scale.width / 2, 300, 26)
-    popHype(this, this.scale.width / 2, 320, `${item.emoji} ${item.word}! Super speller!`, '#FFFFFF', 38)
+    confetti(this, stage(this).width / 2, this.boardTop + 160, 26)
+    popHype(this, stage(this).width / 2, this.boardTop + 180, `${item.emoji} ${item.word}! Super speller!`, '#FFFFFF', 38)
     audioManager.speak(`${item.word.split('').join(', ')}. ${item.word.toLowerCase()}! Well done!`)
     this.nextRound()
   }
 
   private roundLost() {
     const item = this.words[this.round]
-    popHype(this, this.scale.width / 2, 320, `It was ${item.word} ${item.emoji}`, '#FFFFFF', 36)
+    popHype(this, stage(this).width / 2, this.boardTop + 180, `It was ${item.word} ${item.emoji}`, '#FFFFFF', 36)
     audioManager.speak(`The word was ${item.word.toLowerCase()}. ${item.word.split('').join(', ')}.`)
     this.nextRound()
   }

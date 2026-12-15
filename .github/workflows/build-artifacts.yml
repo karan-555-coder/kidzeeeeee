@@ -279,7 +279,7 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" release-assets/* \
               --verify-tag \
-              --title "Tara Trails $GITHUB_REF_NAME" \
+              --title "LilGoat $GITHUB_REF_NAME" \
               --notes "$notes" \
               --generate-notes
           fi

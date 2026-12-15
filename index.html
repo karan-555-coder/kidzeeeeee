@@ -3,11 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" href="/app-icon.svg" />
+    <link rel="apple-touch-icon" href="/app-icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="description" content="Playful maths, letters, counting and creative games for children aged 3 to 6." />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
-    <title>Tara Trails - Learning Islands</title>
+    <meta name="theme-color" content="#12082B" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>LilGoat - Learning Islands</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <p class="app-loading">Loading LilGoat…</p>
+    </div>
+    <noscript>LilGoat needs JavaScript to run.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

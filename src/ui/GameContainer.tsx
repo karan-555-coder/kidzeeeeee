@@ -3,8 +3,10 @@ import { App as CapacitorApp } from '@capacitor/app'
 import Phaser from 'phaser'
 import { audioManager } from '../audio/AudioManager'
 import { createPhaserConfig } from '../config/phaserConfig'
-import { inputManager } from '../input/InputManager'
+import { GameAction, inputManager } from '../input/InputManager'
 import { useGameStore } from '../store/gameStore'
+import { RotateHint } from './RotateHint'
+import { handleScreenChange } from './stage'
 import { VirtualControls } from './VirtualControls'
 
 export function GameContainer() {
@@ -46,7 +48,10 @@ export function GameContainer() {
 
     const refreshInputBounds = () => game.scale.updateBounds()
     const refreshScale = () => {
+      // Measure first: Android reports its notch margins after the page has loaded.
+      game.scale.getParentBounds()
       game.scale.refresh()
+      handleScreenChange()
       window.requestAnimationFrame(refreshInputBounds)
       window.requestAnimationFrame(() => window.requestAnimationFrame(refreshInputBounds))
     }
@@ -60,6 +65,12 @@ export function GameContainer() {
     const appStateListener = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
       if (isActive) void audioManager.resume()
       else audioManager.suspend()
+    })
+    // Android back button: step back inside the game, and only leave the app from the first screens.
+    const backButtonListener = CapacitorApp.addListener('backButton', () => {
+      const onHomeScreen = ['BootScene', 'IntroScene', 'AdventureMapScene'].some((key) => game.scene.isActive(key))
+      if (onHomeScreen) void CapacitorApp.minimizeApp()
+      else inputManager.trigger(GameAction.BACK)
     })
     resizeObserver.observe(container)
     window.addEventListener('resize', refreshScale)
@@ -83,6 +94,7 @@ export function GameContainer() {
       window.removeEventListener('keydown', unlockAudio, true)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       void appStateListener.then((listener) => listener.remove())
+      void backButtonListener.then((listener) => listener.remove())
       unsubscribeAudioSettings()
       audioManager.stopBackgroundMusic()
       audioManager.suspend()
@@ -106,6 +118,7 @@ export function GameContainer() {
       ref={containerRef}
       style={{ width: '100%', height: '100%' }}
     >
+      <RotateHint />
       <VirtualControls />
     </div>
   )

@@ -48,3 +48,6 @@ ios/DerivedData
 *.njsproj
 *.sln
 *.sw?
+
+# Python cache
+__pycache__

@@ -5,7 +5,8 @@ import { mathGenerator, type MathActivity, type MathQuestion } from '../generato
 import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
-import { createGameHud, showQuestCheckpoint, syncAudioSettings } from './GameHud'
+import { addHeaderBand, answerSpots, createGameHud, showQuestCheckpoint, syncAudioSettings } from './GameHud'
+import { stage } from '../ui/stage'
 
 export class MathGardenScene extends Phaser.Scene {
   private question: MathQuestion | null = null
@@ -17,6 +18,7 @@ export class MathGardenScene extends Phaser.Scene {
   private dotsRight!: Phaser.GameObjects.Container
   private feedbackText!: Phaser.GameObjects.Text
   private level = 1
+  private dotsY = 235
   private activity: MathActivity = 'count'
   private answering = false
   private hintShown = false
@@ -33,39 +35,35 @@ export class MathGardenScene extends Phaser.Scene {
       return
     }
 
-    const { width } = this.scale
+    const { width, portrait } = stage(this)
+    const size = portrait ? 1.6 : 1
+    this.dotsY = portrait ? 450 : 235
     this.level = node.level
     this.activity = node.activity as MathActivity
     syncAudioSettings()
     this.cameras.main.setBackgroundColor('#F4FBEA')
     this.cameras.main.fadeIn(220)
 
-    this.add.rectangle(width / 2, 0, width, 92, 0xE1F5C6, 1).setOrigin(0.5, 0)
+    addHeaderBand(this, 0xE1F5C6, `Mango Garden · ${node.title}`, '#256B42')
     this.createBackButton()
-    this.add.text(width / 2, 26, `Mango Garden · ${node.title}`, {
-      fontSize: '28px',
-      color: '#256B42',
-      fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
-      fontStyle: 'bold',
-    }).setOrigin(0.5)
     createGameHud(this, '#9A6500')
 
-    this.questionText = this.add.text(width / 2, 142, '', {
+    this.questionText = this.add.text(width / 2, portrait ? 310 : 142, '', {
       fontSize: '46px',
       color: '#254334',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(0.5)
 
-    this.dotsLeft = this.add.container(width / 2 - 122, 235)
-    this.dotsRight = this.add.container(width / 2 + 122, 235)
-    this.feedbackText = this.add.text(width / 2, 390, '', {
+    this.dotsLeft = this.add.container(width / 2, this.dotsY).setScale(size)
+    this.dotsRight = this.add.container(width / 2, this.dotsY).setScale(size)
+    this.feedbackText = this.add.text(width / 2, portrait ? 720 : 390, '', {
       fontSize: '30px',
       color: '#2B8A55',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
       align: 'center',
-      wordWrap: { width: 760 },
+      wordWrap: { width: portrait ? 640 : 760 },
     }).setOrigin(0.5).setAlpha(0)
 
     this.cleanupInput = inputManager.onInput((action) => this.handleInput(action))
@@ -151,26 +149,25 @@ export class MathGardenScene extends Phaser.Scene {
 
     const question = this.question
     if (question.operator === 'count') {
-      this.questionText.setText('How many stars can you count?')
-      this.dotsLeft.setPosition(this.scale.width / 2, 235)
+      this.questionText.setText('How many stars can you count?').setFontSize(stage(this).portrait ? 42 : 46)
+      this.dotsLeft.setPosition(stage(this).width / 2, this.dotsY)
       this.drawDots(this.dotsLeft, question.a, 0x43A85F)
       this.dotsRight.removeAll(true)
       audioManager.speak('How many stars can you count?')
     } else {
-      this.questionText.setText(`${question.a} ${question.operator} ${question.b} = ?`)
-      this.dotsLeft.setPosition(this.scale.width / 2 - 122, 235)
-      this.dotsRight.setPosition(this.scale.width / 2 + 122, 235)
+      this.questionText.setText(`${question.a} ${question.operator} ${question.b} = ?`).setFontSize(stage(this).portrait ? 76 : 46)
+      const apart = stage(this).portrait ? 165 : 122
+      this.dotsLeft.setPosition(stage(this).width / 2 - apart, this.dotsY)
+      this.dotsRight.setPosition(stage(this).width / 2 + apart, this.dotsY)
       this.drawDots(this.dotsLeft, question.a, 0x43A85F)
       this.drawDots(this.dotsRight, question.b, 0xFF9A53)
       const operatorText = question.operator === '+' ? 'plus' : 'minus'
       audioManager.speak(`What is ${question.a} ${operatorText} ${question.b}?`)
     }
 
-    const optionY = 525
-    const optionSpacing = 150
-    const startX = this.scale.width / 2 - optionSpacing * 1.5
+    const spots = answerSpots(this, 525, 150, 900)
     question.options.forEach((option, index) => {
-      const button = this.createOptionButton(startX + index * optionSpacing, optionY, option, index)
+      const button = this.createOptionButton(spots[index].x, spots[index].y, option, index)
       this.optionButtons.push(button)
     })
     this.updateSelection(0)
@@ -216,7 +213,7 @@ export class MathGardenScene extends Phaser.Scene {
       const background = button.getAt(0) as Phaser.GameObjects.Rectangle
       const selected = buttonIndex === index
       background.setStrokeStyle(3, selected ? 0x2B8A55 : 0xAFC8B8)
-      button.setScale(selected ? 1.08 : 1)
+      button.setScale((selected ? 1.08 : 1) * (stage(this).portrait ? 1.9 : 1))
     })
   }
 

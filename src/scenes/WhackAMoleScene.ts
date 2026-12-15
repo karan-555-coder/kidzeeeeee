@@ -3,6 +3,7 @@ import { audioManager } from '../audio/AudioManager'
 import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
+import { COVER, onStage, stage } from '../ui/stage'
 
 type MoleKind = 'normal' | 'gold' | 'helmet' | 'bomb' | 'clock'
 type MoleState = 'idle' | 'rising' | 'up' | 'hiding'
@@ -82,9 +83,9 @@ export class WhackAMoleScene extends Phaser.Scene {
     this.paused = false
     this.gameEnded = false
 
-    const { width, height } = this.scale
+    const { width, height } = stage(this)
     this.cameras.main.setBackgroundColor('#DFF3B7')
-    this.createGarden(width, height)
+    this.createGarden()
     this.createPlayArea(width, height)
     this.createBackButton()
     this.createHud(width)
@@ -109,8 +110,15 @@ export class WhackAMoleScene extends Phaser.Scene {
     if (this.timeLeft <= 0) this.finishGame()
   }
 
-  private createGarden(width: number, height: number) {
+  private createGarden() {
     const graphics = this.add.graphics()
+    onStage(this, ({ left, top, fullWidth, fullHeight }) => {
+      graphics.clear().setPosition(left, top)
+      this.drawGarden(graphics, fullWidth, fullHeight)
+    })
+  }
+
+  private drawGarden(graphics: Phaser.GameObjects.Graphics, width: number, height: number) {
     graphics.fillGradientStyle(0xBCEB92, 0xBCEB92, 0x7FC65B, 0x7FC65B, 1)
     graphics.fillRect(0, 0, width, height)
     graphics.fillStyle(0xF6D979, 0.82)
@@ -155,8 +163,8 @@ export class WhackAMoleScene extends Phaser.Scene {
 
   private isPointerOverSlot(pointer: Phaser.Input.Pointer) {
     return this.slots.some((slot) => {
-      const horizontal = (pointer.x - slot.x) / 56
-      const vertical = (pointer.y - (slot.y - 12)) / 57
+      const horizontal = (pointer.worldX - slot.x) / 56
+      const vertical = (pointer.worldY - (slot.y - 12)) / 57
       return horizontal * horizontal + vertical * vertical <= 1
     })
   }
@@ -214,7 +222,7 @@ export class WhackAMoleScene extends Phaser.Scene {
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(1, 0.5)
-    this.feedbackText = this.add.text(width / 2, 640, '', {
+    this.feedbackText = this.add.text(width / 2, stage(this).height * 0.89, '', {
       fontSize: '22px',
       color: '#6A4A27',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
@@ -353,7 +361,7 @@ export class WhackAMoleScene extends Phaser.Scene {
 
   private moveHammer(pointer: Phaser.Input.Pointer) {
     if (!this.gameStarted || this.paused || this.gameEnded) return
-    this.hammer.setPosition(pointer.x + 22, pointer.y + 24).setVisible(true)
+    this.hammer.setPosition(pointer.worldX + 22, pointer.worldY + 24).setVisible(true)
   }
 
   private swingHammer() {
@@ -522,7 +530,7 @@ export class WhackAMoleScene extends Phaser.Scene {
   }
 
   private createStartScreen(width: number, height: number) {
-    const shade = this.add.rectangle(width / 2, height / 2, width, height, 0x29451D, 0.88)
+    const shade = this.add.rectangle(width / 2, height / 2, COVER, COVER, 0x29451D, 0.88)
     const title = this.add.text(width / 2, 164, 'Whack-a-Mole', {
       fontSize: '56px', color: '#FFF3C7', fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif', fontStyle: 'bold', stroke: '#9B5725', strokeThickness: 8,
     }).setOrigin(0.5)
@@ -532,7 +540,7 @@ export class WhackAMoleScene extends Phaser.Scene {
     const hint = this.add.text(width / 2, 566, 'How to play\nMouse/touch: tap the moles\nKeyboard: arrows select, Enter/Space tap  ·  Gamepad: stick/D-pad select, A/X tap', {
       fontSize: '14px', color: '#F0FFE1', fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif', align: 'center', lineSpacing: 5,
     }).setOrigin(0.5)
-    this.startOverlay = this.add.container(0, 0, [shade, title, subtitle, hint]).setDepth(30)
+    this.startOverlay = this.add.container(0, (height - 720) / 2, [shade, title, subtitle, hint]).setDepth(30)
     const choices: Array<{ difficulty: MoleDifficulty; label: string; detail: string; color: number }> = [
       { difficulty: 'easy', label: 'Relaxed', detail: 'Moles stay up longer', color: 0x7DBA51 },
       { difficulty: 'normal', label: 'Fun challenge', detail: 'Recommended pace', color: 0xE7A443 },
@@ -576,8 +584,8 @@ export class WhackAMoleScene extends Phaser.Scene {
       return
     }
     inputManager.setControlProfile(CONTROL_PROFILES.molePaused)
-    const { width, height } = this.scale
-    const shade = this.add.rectangle(width / 2, height / 2, width, height, 0x29451D, 0.8)
+    const { width, height } = stage(this)
+    const shade = this.add.rectangle(width / 2, height / 2, COVER, COVER, 0x29451D, 0.8)
     const panel = this.add.rectangle(width / 2, height / 2, 430, 250, 0xF8FFE8, 0.98)
       .setStrokeStyle(4, 0x83B857, 0.95)
     const title = this.add.text(width / 2, height / 2 - 66, 'Paused', {
@@ -648,7 +656,7 @@ export class WhackAMoleScene extends Phaser.Scene {
     audioManager.playEffect(this.score > 0 ? 'success' : 'fail')
     const starsEarned = Math.min(3, Math.floor(this.score / 8))
     if (starsEarned > 0) useGameStore.getState().addStars(starsEarned)
-    const panel = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, 480, 270, 0xFFFFFF, 0.97)
+    const panel = this.add.rectangle(stage(this).width / 2, stage(this).height / 2, 480, 270, 0xFFFFFF, 0.97)
       .setStrokeStyle(4, 0x85B557, 0.9)
     this.add.text(panel.x, panel.y - 62, 'Round over!', {
       fontSize: '32px',

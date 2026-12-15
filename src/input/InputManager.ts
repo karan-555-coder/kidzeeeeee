@@ -194,6 +194,11 @@ export class InputManager {
     }
   }
 
+  /** Sends an action from outside the game, such as the Android back button. */
+  trigger(action: GameAction) {
+    this.emit(action)
+  }
+
   private emit(action: GameAction) {
     for (const cb of this.callbacks) cb(action)
   }

@@ -4,6 +4,7 @@ import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
 import { enableTapSparkles, confetti, createBackPill, createPillButton, drawSky, popHype, SKIES, textStyle } from '../ui/theme'
+import { COVER, stage } from '../ui/stage'
 
 // Gen Z neon rhythm game: emoji bubbles rise up four lanes on the beat.
 // Pop them anywhere for points, or right on the glowing beat line for a Perfect.
@@ -19,7 +20,6 @@ const PERFECT = ['Perfect! ✨', 'Slay! 💅', 'Vibe check ✅', 'Lit! 🔥', 'G
 const COMBO_SHOUTS: Record<number, string> = { 5: 'On fire! 🔥', 10: 'Unstoppable! 🚀', 15: 'Legend mode! 👑', 25: 'Beat boss! 🎧' }
 
 const GAME_SECONDS = 45
-const BEAT_LINE_Y = 210
 const PERFECT_RANGE = 48
 const LANE_W = 150
 
@@ -44,6 +44,9 @@ export class BeatBubblesScene extends Phaser.Scene {
   private finished = false
   private beatTimer: Phaser.Time.TimerEvent | null = null
   private beat = 0
+  private laneTop = 150
+  private beatLineY = 210
+  private pace = 1
   private scoreText!: Phaser.GameObjects.Text
   private comboText!: Phaser.GameObjects.Text
   private timeText!: Phaser.GameObjects.Text
@@ -57,7 +60,11 @@ export class BeatBubblesScene extends Phaser.Scene {
   }
 
   create() {
-    const { width } = this.scale
+    const { width, portrait } = stage(this)
+    this.laneTop = portrait ? 262 : 150
+    this.beatLineY = portrait ? 350 : 210
+    // The way up is longer on upright screens, so bubbles rise faster there.
+    this.pace = portrait ? 1.9 : 1
     this.bubbles = []
     this.laneFlash = []
     this.score = 0
@@ -91,16 +98,18 @@ export class BeatBubblesScene extends Phaser.Scene {
   }
 
   private createLanes() {
-    const { height } = this.scale
+    const { height, portrait } = stage(this)
+    const laneHeight = height - 40 - this.laneTop
+    const middle = this.laneTop + laneHeight / 2
     LANES.forEach((lane, index) => {
       const x = this.laneX[index]
       const g = this.add.graphics()
       g.fillStyle(0x000000, 0.22)
-      g.fillRoundedRect(x - LANE_W / 2, 150, LANE_W, height - 190, 30)
+      g.fillRoundedRect(x - LANE_W / 2, this.laneTop, LANE_W, laneHeight, 30)
       g.lineStyle(3, lane.color, 0.7)
-      g.strokeRoundedRect(x - LANE_W / 2, 150, LANE_W, height - 190, 30)
+      g.strokeRoundedRect(x - LANE_W / 2, this.laneTop, LANE_W, laneHeight, 30)
 
-      const flash = this.add.rectangle(x, (150 + height - 40) / 2, LANE_W - 8, height - 198, lane.color, 0)
+      const flash = this.add.rectangle(x, middle, LANE_W - 8, laneHeight - 8, lane.color, 0)
       this.laneFlash.push(flash)
 
       // Big tappable lane key at the bottom.
@@ -111,34 +120,35 @@ export class BeatBubblesScene extends Phaser.Scene {
       keyG.strokeCircle(x, height - 78, 34)
       this.add.text(x, height - 78, lane.key, textStyle(28, '#FFFFFF')).setOrigin(0.5)
 
-      const hit = this.add.rectangle(x, (150 + height - 40) / 2, LANE_W, height - 190, 0xFFFFFF, 0.001)
+      const hit = this.add.rectangle(x, middle, LANE_W, laneHeight, 0xFFFFFF, 0.001)
         .setInteractive({ useHandCursor: true })
-      hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.tapLane(index, pointer.y))
+      hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.tapLane(index, pointer.worldY))
     })
 
     // Glowing beat line that pulses with the music.
-    const { width } = this.scale
     const left = this.laneX[0] - LANE_W / 2 - 10
     const right = this.laneX[3] + LANE_W / 2 + 10
     this.beatLine = this.add.graphics()
     this.beatLine.fillStyle(0xFFFFFF, 0.12)
-    this.beatLine.fillRoundedRect(left, BEAT_LINE_Y - PERFECT_RANGE, right - left, PERFECT_RANGE * 2, 20)
+    this.beatLine.fillRoundedRect(left, this.beatLineY - PERFECT_RANGE, right - left, PERFECT_RANGE * 2, 20)
     this.beatLine.lineStyle(6, 0xFFFFFF, 0.9)
-    this.beatLine.lineBetween(left, BEAT_LINE_Y, right, BEAT_LINE_Y)
-    this.add.text(right + 12, BEAT_LINE_Y, 'Beat\nline', textStyle(16, '#FDE68A')).setOrigin(0, 0.5)
-    void width
+    this.beatLine.lineBetween(left, this.beatLineY, right, this.beatLineY)
+    if (!portrait) this.add.text(right + 12, this.beatLineY, 'Beat\nline', textStyle(16, '#FDE68A')).setOrigin(0, 0.5)
   }
 
   private createHud(width: number) {
-    this.add.text(width / 2, 42, 'Beat Bubbles 🎧', { ...textStyle(44, '#FFFFFF'), stroke: '#F472B6', strokeThickness: 6 }).setOrigin(0.5)
+    const { portrait } = stage(this)
+    this.add.text(width / 2, portrait ? 130 : 42, 'Beat Bubbles 🎧', { ...textStyle(44, '#FFFFFF'), stroke: '#F472B6', strokeThickness: 6 }).setOrigin(0.5)
     this.scoreText = this.add.text(width - 40, 34, '', textStyle(26, '#FDE68A')).setOrigin(1, 0.5)
     this.comboText = this.add.text(width - 40, 68, '', textStyle(20, '#67E8F9')).setOrigin(1, 0.5)
-    this.timeText = this.add.text(width / 2, 92, '', textStyle(22, '#FFFFFF')).setOrigin(0.5)
+    this.timeText = this.add.text(width / 2, portrait ? 182 : 92, '', textStyle(portrait ? 28 : 22, '#FFFFFF')).setOrigin(0.5)
 
     // Vibe meter fills up with your combo.
-    this.add.text(width - 330, 112, 'Vibe meter', textStyle(16, '#FFFFFF')).setOrigin(0, 0.5)
-    this.add.rectangle(width - 230, 112, 190, 16, 0xFFFFFF, 0.2).setOrigin(0, 0.5)
-    this.vibeBar = this.add.rectangle(width - 230, 112, 0, 16, 0xF472B6, 1).setOrigin(0, 0.5)
+    const meterX = portrait ? 435 : width - 230
+    const meterY = portrait ? 228 : 112
+    this.add.text(meterX - 100, meterY, 'Vibe meter', textStyle(16, '#FFFFFF')).setOrigin(0, 0.5)
+    this.add.rectangle(meterX, meterY, 190, 16, 0xFFFFFF, 0.2).setOrigin(0, 0.5)
+    this.vibeBar = this.add.rectangle(meterX, meterY, 0, 16, 0xF472B6, 1).setOrigin(0, 0.5)
     this.refreshHud()
   }
 
@@ -153,9 +163,9 @@ export class BeatBubblesScene extends Phaser.Scene {
 
   private showIntro() {
     inputManager.setControlProfile(CONTROL_PROFILES.beatStart)
-    const { width, height } = this.scale
+    const { width, height } = stage(this)
     const layer = this.add.container(width / 2, height / 2).setDepth(80)
-    const dim = this.add.rectangle(0, 0, width, height, 0x1E0B3B, 0.6)
+    const dim = this.add.rectangle(0, 0, COVER, COVER, 0x1E0B3B, 0.6)
     const panel = this.add.graphics()
     panel.fillStyle(0xFFFFFF, 1)
     panel.fillRoundedRect(-320, -190, 640, 330, 36)
@@ -217,7 +227,7 @@ export class BeatBubblesScene extends Phaser.Scene {
   }
 
   private spawnBubble(lane: number) {
-    const { height } = this.scale
+    const { height } = stage(this)
     const x = this.laneX[lane]
     const container = this.add.container(x, height - 150)
     const color = LANES[lane].color
@@ -235,7 +245,7 @@ export class BeatBubblesScene extends Phaser.Scene {
     container.setScale(0.2)
     this.tweens.add({ targets: container, scale: 1, duration: 220, ease: 'Back.easeOut' })
     const progress = 1 - this.timeLeft / GAME_SECONDS
-    this.bubbles.push({ lane, container, speed: 150 + progress * 110, popped: false })
+    this.bubbles.push({ lane, container, speed: (150 + progress * 110) * this.pace, popped: false })
   }
 
   update(_time: number, delta: number) {
@@ -245,7 +255,7 @@ export class BeatBubblesScene extends Phaser.Scene {
       if (bubble.popped) continue
       bubble.container.y -= bubble.speed * dt
       bubble.container.x = this.laneX[bubble.lane] + Math.sin(bubble.container.y / 40) * 6
-      if (bubble.container.y < 140) this.escape(bubble)
+      if (bubble.container.y < this.laneTop - 10) this.escape(bubble)
     }
     this.bubbles = this.bubbles.filter((bubble) => !bubble.popped)
   }
@@ -273,7 +283,7 @@ export class BeatBubblesScene extends Phaser.Scene {
   private tapLane(lane: number, y?: number) {
     if (!this.started || this.finished) return
     this.tweens.add({ targets: this.laneFlash[lane], fillAlpha: { from: 0.28, to: 0 }, duration: 220 })
-    const target = y ?? BEAT_LINE_Y
+    const target = y ?? this.beatLineY
     const candidates = this.bubbles.filter((bubble) => bubble.lane === lane && !bubble.popped)
     if (candidates.length === 0) {
       audioManager.playEffect('tap')
@@ -291,7 +301,7 @@ export class BeatBubblesScene extends Phaser.Scene {
   private pop(bubble: Bubble) {
     bubble.popped = true
     const { x, y } = bubble.container
-    const perfect = Math.abs(y - BEAT_LINE_Y) <= PERFECT_RANGE
+    const perfect = Math.abs(y - this.beatLineY) <= PERFECT_RANGE
     this.combo += 1
     this.bestCombo = Math.max(this.bestCombo, this.combo)
     const gained = (perfect ? 3 : 1) * (this.combo >= 10 ? 2 : 1)
@@ -310,7 +320,7 @@ export class BeatBubblesScene extends Phaser.Scene {
     popHype(this, x, y - 20, perfect ? Phaser.Utils.Array.GetRandom(PERFECT) : `+${gained}`, perfect ? '#FDE68A' : '#FFFFFF', perfect ? 30 : 26)
     const shout = COMBO_SHOUTS[this.combo]
     if (shout) {
-      popHype(this, this.scale.width / 2, 330, shout, '#F472B6', 52)
+      popHype(this, stage(this).width / 2, stage(this).height * 0.46, shout, '#F472B6', 52)
       audioManager.playEffect('clear')
     }
     this.refreshHud()
@@ -319,7 +329,7 @@ export class BeatBubblesScene extends Phaser.Scene {
   private escape(bubble: Bubble) {
     bubble.popped = true
     this.missed += 1
-    if (this.combo >= 5) popHype(this, bubble.container.x, 170, 'Oops! 🫠', '#FFFFFF', 24)
+    if (this.combo >= 5) popHype(this, bubble.container.x, this.laneTop + 20, 'Oops! 😅', '#FFFFFF', 24)
     this.combo = 0
     this.tweens.add({ targets: bubble.container, alpha: 0, scale: 0.4, duration: 200, onComplete: () => bubble.container.destroy() })
     this.refreshHud()
@@ -337,12 +347,12 @@ export class BeatBubblesScene extends Phaser.Scene {
     if (stars > 0) useGameStore.getState().addStars(stars)
     audioManager.speak(stars >= 2 ? 'That was lit! You are a beat boss!' : 'Nice vibes! Play again to get more stars!')
 
-    const { width, height } = this.scale
+    const { width, height } = stage(this)
     for (let i = 0; i < 5; i++) {
-      this.time.delayedCall(i * 150, () => confetti(this, Phaser.Math.Between(200, width - 200), Phaser.Math.Between(150, 420), 22))
+      this.time.delayedCall(i * 150, () => confetti(this, Phaser.Math.Between(150, width - 150), height / 2 + Phaser.Math.Between(-210, 60), 22))
     }
     const layer = this.add.container(width / 2, height / 2).setDepth(80)
-    const dim = this.add.rectangle(0, 0, width, height, 0x1E0B3B, 0.6)
+    const dim = this.add.rectangle(0, 0, COVER, COVER, 0x1E0B3B, 0.6)
     const panel = this.add.graphics()
     panel.fillStyle(0xFFFFFF, 1)
     panel.fillRoundedRect(-300, -190, 600, 360, 36)

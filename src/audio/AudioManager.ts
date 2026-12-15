@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { QueueStrategy, TextToSpeech } from '@capacitor-community/text-to-speech'
 
+export type BandSound = 'boom' | 'clap' | 'shake'
 export type SoundEffect = 'tap' | 'collect' | 'hit' | 'correct' | 'wrong' | 'success' | 'fail' | 'move' | 'drop' | 'rotate' | 'clear' | 'storm' | 'boost'
 
 interface ToneStep {
@@ -100,6 +101,7 @@ export class AudioManager {
   private musicGain: GainNode | undefined
   private musicTimer: number | undefined
   private musicDesired = false
+  private musicHeld = false
   private musicStep = 0
   private nextMusicStepAt = 0
   private audioTransition = Promise.resolve()
@@ -161,11 +163,11 @@ export class AudioManager {
 
   async startBackgroundMusic() {
     this.musicDesired = true
-    if (this.muted || this.volume <= 0 || this.audioSuspended || this.musicTimer !== undefined) return false
+    if (this.muted || this.volume <= 0 || this.audioSuspended || this.musicHeld || this.musicTimer !== undefined) return false
 
     try {
       await this.audioTransition
-      if (this.muted || this.volume <= 0 || this.audioSuspended || !this.musicDesired || this.musicTimer !== undefined) {
+      if (this.muted || this.volume <= 0 || this.audioSuspended || this.musicHeld || !this.musicDesired || this.musicTimer !== undefined) {
         return this.musicTimer !== undefined
       }
       const lifecycleRevision = this.audioLifecycleRevision
@@ -174,7 +176,7 @@ export class AudioManager {
         if (this.audioSuspended && this.audioContext?.state === 'running') await this.audioContext.suspend()
         return false
       }
-      if (!unlocked || this.muted || !this.musicDesired || !this.audioContext) return false
+      if (!unlocked || this.muted || this.musicHeld || !this.musicDesired || !this.audioContext) return false
       if (this.musicTimer !== undefined) return true
 
       this.ensureMusicGain()
@@ -202,6 +204,36 @@ export class AudioManager {
       gain.disconnect()
     })
     this.activeMusicVoices.clear()
+  }
+
+  /** Keeps the background loop silent while a scene plays its own music. */
+  holdBackgroundMusic(held: boolean) {
+    this.musicHeld = held
+    if (held) this.pauseBackgroundMusic()
+    else if (this.musicDesired) void this.startBackgroundMusic()
+  }
+
+  /** Plays one musical note. */
+  playNote(frequency: number, duration = 0.3, type: OscillatorType = 'triangle', gain = 0.16) {
+    void this.playLive((startTime) => this.playTone({ frequency, duration, type, gain }, startTime))
+  }
+
+  playBandSound(sound: BandSound) {
+    void this.playLive((startTime) => {
+      this.ensureMusicGain()
+      if (sound === 'boom') this.playDholBoom(startTime)
+      else if (sound === 'clap') this.playMusicNoise(startTime, 0.12, 0.5, 1800)
+      else this.playMusicNoise(startTime, 0.06, 0.4, 7000)
+    })
+  }
+
+  private async playLive(play: (startTime: number) => void) {
+    if (this.muted || this.volume <= 0) return
+    try {
+      if (await this.unlock() && !this.muted && this.audioContext) play(this.audioContext.currentTime)
+    } catch (error) {
+      console.warn('Live sound playback is unavailable.', error)
+    }
   }
 
   stopBackgroundMusic() {

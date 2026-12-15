@@ -26,7 +26,7 @@ const PINYIN_DATA = [
   // Lv3
   { pinyin: 'D', image: '🦆', level: 3 }, // duck
   { pinyin: 'T', image: '🐯', level: 3 }, // tiger
-  { pinyin: 'N', image: '🪺', level: 3 }, // nest
+  { pinyin: 'N', image: '👃', level: 3 }, // nose
   { pinyin: 'L', image: '🦁', level: 3 }, // lion
   // Lv4
   { pinyin: 'G', image: '🐐', level: 4 }, // goat

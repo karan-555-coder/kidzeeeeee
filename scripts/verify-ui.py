@@ -1,567 +1,295 @@
+"""Plays through the app in a real browser. Needs the dev server, which exposes window.__xingyaGame."""
+
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
-BASE_URL = os.environ.get("UI_BASE_URL", "http://127.0.0.1:3001/")
+BASE_URL = os.environ.get("UI_BASE_URL", "http://localhost:3000/")
 OUTPUT_DIR = Path("Temp-ChildrenGames/temp/ui-verification")
-WORLD_CENTERS = (320, 640, 960)
-WORLD_SCENES = ("MathGardenScene", "ForestCompareScene", "SoundHarborScene")
-TRANSITION_SETTLE_MS = 320
+SETTLE_MS = 400
+DESKTOP = {"width": 1280, "height": 720}
+PHONE = {"width": 844, "height": 390}
+SCREENS = {
+    "small-phone": {"width": 568, "height": 320},
+    "phone": PHONE,
+    "phone-portrait": {"width": 390, "height": 844},
+    "tablet": {"width": 1180, "height": 820},
+    "tablet-portrait": {"width": 820, "height": 1180},
+    "surface-portrait": {"width": 960, "height": 1440},
+    "foldable": {"width": 600, "height": 620},
+    "desktop": DESKTOP,
+}
+TURNED = {"width": PHONE["height"], "height": PHONE["width"]}
+HUBS = {
+    "RelaxationHubScene": [
+        "GameMakerScene", "VibeBandScene", "ShapeFitScene", "MathDashScene", "NumberMergeScene",
+        "WordDetectiveScene", "ColorSortScene", "VibeMatchScene", "BeatBubblesScene", "ThunderFlightScene",
+        "WhackAMoleScene", "RainbowBlocksScene", "TinyRaceScene",
+    ],
+    "TinyHubScene": [
+        "TinyPartyScene", "TinyLettersScene", "TinyTraceScene", "TinyCountScene", "TinySnackScene", "TinyTrainScene",
+    ],
+}
 
 
 def wait_for_scene(page, scene_key):
     page.wait_for_function(
-        "sceneKey => window.__xingyaGame.scene.getScenes(true).some(scene => scene.scene.key === sceneKey)",
-        arg=scene_key,
+        "key => window.__xingyaGame?.scene.getScenes(true).some(scene => scene.scene.key === key)", arg=scene_key
     )
 
 
-def verify_desktop(page, console_errors):
+def open_scene(page, scene_key):
+    page.evaluate(
+        """key => {
+          const { scene } = window.__xingyaGame
+          scene.getScenes(true).forEach(active => scene.stop(active.scene.key))
+          scene.start(key)
+        }""",
+        scene_key,
+    )
+    wait_for_scene(page, scene_key)
+    page.wait_for_timeout(SETTLE_MS)
+
+
+def open_app(browser, errors, viewport=DESKTOP, touch=False):
+    page = browser.new_context(viewport=viewport, has_touch=touch, is_mobile=touch).new_page()
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
     page.goto(BASE_URL, wait_until="networkidle")
-    page.wait_for_selector("canvas")
-    assert page.evaluate("window.__xingyaStore.getState().isMuted") is False
-    page.wait_for_timeout(TRANSITION_SETTLE_MS)
-    assert page.locator("canvas").count() == 1
-    canvas_box = page.locator("canvas").bounding_box()
-    assert canvas_box is not None
-    assert canvas_box["width"] > 1000
-    assert canvas_box["height"] > 600
-    page.screenshot(path=str(OUTPUT_DIR / "map-desktop.png"))
-
-    for index, (center_x, scene_key) in enumerate(zip(WORLD_CENTERS, WORLD_SCENES), start=1):
-        page.goto(BASE_URL, wait_until="networkidle")
-        page.wait_for_selector("canvas")
-        wait_for_scene(page, "AdventureMapScene")
-        page.mouse.click(center_x, 410)
-        wait_for_scene(page, scene_key)
-        page.wait_for_timeout(TRANSITION_SETTLE_MS)
-        page.screenshot(path=str(OUTPUT_DIR / f"world-{index}.png"))
-        page.mouse.click(64, 42)
-        wait_for_scene(page, "AdventureMapScene")
-        page.wait_for_timeout(TRANSITION_SETTLE_MS)
-        page.screenshot(path=str(OUTPUT_DIR / f"return-{index}.png"))
-
-    assert not console_errors, "\n".join(console_errors)
+    wait_for_scene(page, "IntroScene")
+    return page
 
 
-def verify_companion_book(browser):
-        context = browser.new_context(viewport={"width": 1280, "height": 720})
-        page = context.new_page()
-        page.goto(BASE_URL, wait_until="networkidle")
-        page.wait_for_selector("canvas")
-        wait_for_scene(page, "AdventureMapScene")
-        page.wait_for_function("window.__xingyaStore.persist.hasHydrated()")
-        page.evaluate(
-                """() => {
-                    window.__xingyaStore.setState(state => ({
-                        companionFragments: {
-                            ...state.companionFragments,
-                            math: 4,
-                        },
-                    }))
-                }"""
-        )
-        page.wait_for_function(
-                "window.__xingyaStore.getState().companionFragments.math === 4"
-        )
-        page.mouse.click(615, 51)
-        wait_for_scene(page, "CompanionScene")
-        companion_state = page.evaluate(
-                """() => ({
-                    status: window.__xingyaGame.scene.getScene('CompanionScene').cards[0].statusText.text,
-                    fragments: window.__xingyaStore.getState().companionFragments.math,
-                })"""
-        )
-        assert companion_state["status"] == "已成为探索伙伴", companion_state
-        page.screenshot(path=str(OUTPUT_DIR / "companion-book.png"))
-        page.mouse.click(72, 48)
-        wait_for_scene(page, "AdventureMapScene")
-        context.close()
+def screenshot(page, name):
+    page.screenshot(path=str(OUTPUT_DIR / f"{name}.png"))
 
 
-def verify_reward_flow(browser):
-    context = browser.new_context(viewport={"width": 1280, "height": 720})
-    page = context.new_page()
-    page.goto(BASE_URL, wait_until="networkidle")
-    page.wait_for_selector("canvas")
+def verify_start(browser, errors):
+    page = open_app(browser, errors)
+    screenshot(page, "intro")
+    page.mouse.click(640, 360)
     wait_for_scene(page, "AdventureMapScene")
-    page.mouse.click(320, 410)
-    wait_for_scene(page, "MathGardenScene")
+    page.wait_for_timeout(SETTLE_MS)
+    screenshot(page, "map")
+    page.context.close()
 
-    for expected_correct_count in range(1, 7):
+
+def verify_every_game(browser, errors):
+    """Every game opens, and Back leads out of it again."""
+    page = open_app(browser, errors)
+    for hub, games in HUBS.items():
+        open_scene(page, hub)
+        screenshot(page, hub)
+        for game in games:
+            open_scene(page, game)
+            page.wait_for_function("document.querySelector('[data-profile]')")
+            screenshot(page, game)
+            page.keyboard.press("Escape")
+            wait_for_scene(page, hub)
+    open_scene(page, "LearningHubScene")
+    screenshot(page, "LearningHubScene")
+    open_scene(page, "CompanionScene")
+    screenshot(page, "CompanionScene")
+    page.context.close()
+
+
+def verify_reward_flow(browser, errors):
+    """A child can finish a level and goes on to the next one."""
+    page = open_app(browser, errors)
+    page.evaluate("window.__xingyaStore.getState().startNode('math', 'math-1')")
+    open_scene(page, "MathGardenScene")
+    for _ in range(12):
+        if page.evaluate("window.__xingyaGame.scene.isActive('RewardScene')"):
+            break
+        correct = page.evaluate("window.__xingyaStore.getState().nodeCorrect")
         option = page.evaluate(
             """() => {
               const scene = window.__xingyaGame.scene.getScene('MathGardenScene')
-              const optionIndex = scene.question.options.indexOf(scene.question.answer)
-              const button = scene.optionButtons[optionIndex]
-              return { x: button.x, y: button.y }
+              const { x, y } = scene.optionButtons[scene.question.options.indexOf(scene.question.answer)]
+              return { x, y }
             }"""
         )
         page.mouse.click(option["x"], option["y"])
+        page.wait_for_function("before => window.__xingyaStore.getState().nodeCorrect > before", arg=correct)
         page.wait_for_function(
-            "expected => window.__xingyaStore.getState().nodeCorrect >= expected",
-            arg=expected_correct_count,
+            """() => window.__xingyaGame.scene.isActive('RewardScene')
+              || !window.__xingyaGame.scene.getScene('MathGardenScene').answering"""
         )
-        if expected_correct_count < 6:
-            page.wait_for_function(
-                "expected => window.__xingyaStore.getState().nodeCorrect === expected && window.__xingyaGame.scene.getScenes(true).some(scene => scene.scene.key === 'MathGardenScene') && !window.__xingyaGame.scene.getScene('MathGardenScene').answering",
-                arg=expected_correct_count,
-            )
-
     wait_for_scene(page, "RewardScene")
-    page.wait_for_timeout(1_100)
-    page.screenshot(path=str(OUTPUT_DIR / "reward-next-step.png"))
-    page.mouse.click(640, 600)
-    wait_for_scene(page, "MathGardenScene")
-    current_node = page.evaluate("window.__xingyaGame.scene.getScene('MathGardenScene').getActiveNode().id")
-    assert current_node == "math-2", "reward primary action did not open the next node"
-    page.screenshot(path=str(OUTPUT_DIR / "next-node.png"))
-    context.close()
+    state = page.evaluate("window.__xingyaStore.getState()")
+    assert state["stars"] > 0
+    assert state["progress"]["math"]["unlockedNodeCount"] == 2
+    page.reload(wait_until="networkidle")
+    wait_for_scene(page, "IntroScene")
+    assert page.evaluate("window.__xingyaStore.getState().stars") == state["stars"], "progress was not saved"
+    page.context.close()
 
 
-def verify_learning_hub(browser):
-    context = browser.new_context(viewport={"width": 1280, "height": 720})
-    page = context.new_page()
-    page.goto(BASE_URL, wait_until="networkidle")
-    page.wait_for_selector("canvas")
-    wait_for_scene(page, "AdventureMapScene")
-    assert page.evaluate("window.__xingyaStore.getState().isMuted") is False
-    page.mouse.click(500, 51)
-    wait_for_scene(page, "LearningHubScene")
-
-    modules = [
-        (269, 270, "pinyin"),
-        (640, 270, "hanzi"),
-        (1011, 270, "english-word"),
-        (454, 510, "english-phrase"),
-        (826, 510, "poetry"),
-    ]
-    for index, (x, y, module_id) in enumerate(modules, start=1):
-        page.wait_for_timeout(TRANSITION_SETTLE_MS)
-        page.mouse.click(x, y)
-        wait_for_scene(page, "LearningQuestScene")
-        page.wait_for_timeout(TRANSITION_SETTLE_MS)
-        details = page.evaluate(
-            """() => {
-              const scene = window.__xingyaGame.scene.getScene('LearningQuestScene')
-              return {
-                moduleId: scene.moduleId,
-                imageKey: scene.imageDisplay.texture.key,
-                optionCount: scene.optionButtons.length,
-              }
-            }"""
-        )
-        assert details["moduleId"] == module_id
-        assert details["imageKey"].startswith("learning-")
-        assert details["optionCount"] == 3
-        page.evaluate("window.__xingyaStore.getState().setMuted(true)")
-        page.mouse.click(1170, 42)
-        muted_feedback = page.evaluate(
-            "window.__xingyaGame.scene.getScene('LearningQuestScene').feedbackText.text"
-        )
-        assert "声音已关闭" in muted_feedback
-        page.evaluate("window.__xingyaStore.getState().setMuted(false)")
-        page.screenshot(path=str(OUTPUT_DIR / f"learning-{index}.png"))
-        page.mouse.click(72, 42)
-        wait_for_scene(page, "LearningHubScene")
-
-    page.mouse.click(72, 48)
-    wait_for_scene(page, "AdventureMapScene")
-    context.close()
+# Buttons and other tappable things that are partly outside the visible screen. Full-screen tap areas do not count.
+OFF_SCREEN = """key => {
+  const scene = window.__xingyaGame.scene.getScene(key)
+  const view = scene.cameras.main.worldView
+  const found = []
+  const visit = (object, shown) => {
+    shown = shown && object.visible
+    if (object.list) object.list.forEach(child => visit(child, shown))
+    if (!shown || !object.input?.enabled || !object.getBounds) return
+    const box = object.getBounds()
+    if (box.width > view.width || box.height > view.height) return
+    const edge = 6
+    if (box.left < view.left - edge || box.top < view.top - edge || box.right > view.right + edge || box.bottom > view.bottom + edge) {
+      found.push(`${object.type} ${object.text ?? ''} ${[box.left, box.top, box.right, box.bottom].map(Math.round)}`)
+    }
+  }
+  scene.children.list.forEach(object => visit(object, true))
+  return found
+}"""
 
 
-def verify_relaxation_games(browser):
-    context = browser.new_context(viewport={"width": 1280, "height": 720})
-    page = context.new_page()
-    page.goto(BASE_URL, wait_until="networkidle")
-    page.wait_for_selector("canvas")
-    wait_for_scene(page, "AdventureMapScene")
-    page.mouse.click(385, 51)
-    wait_for_scene(page, "RelaxationHubScene")
-
-    games = [
-        (384, 278, "ThunderFlightScene"),
-        (896, 278, "WhackAMoleScene"),
-        (384, 510, "RainbowBlocksScene"),
-        (896, 510, "TinyRaceScene"),
-    ]
-    for index, (x, y, scene_key) in enumerate(games, start=1):
-        page.mouse.click(x, y)
-        wait_for_scene(page, scene_key)
-        page.wait_for_timeout(TRANSITION_SETTLE_MS)
-        if scene_key == "ThunderFlightScene":
-            assert page.evaluate(
-                "window.__xingyaGame.scene.getScene('ThunderFlightScene').gameStarted"
-            ) is False
-            page.mouse.click(640, 394)
-            page.wait_for_function(
-                "window.__xingyaGame.scene.getScene('ThunderFlightScene').gameStarted"
-            )
-            before_x = page.evaluate(
-                "window.__xingyaGame.scene.getScene('ThunderFlightScene').player.x"
-            )
-            page.keyboard.press("ArrowLeft")
-            page.wait_for_function(
-                "beforeX => window.__xingyaGame.scene.getScene('ThunderFlightScene').player.x < beforeX",
-                arg=before_x,
-            )
-            page.wait_for_function(
-                "window.__xingyaGame.scene.getScene('ThunderFlightScene').enemyBullets.length > 0"
-            )
-            page.keyboard.press("p")
-            page.wait_for_function(
-                "window.__xingyaGame.scene.getScene('ThunderFlightScene').paused"
-            )
-            page.keyboard.press("Enter")
-            page.wait_for_function(
-                "!window.__xingyaGame.scene.getScene('ThunderFlightScene').paused"
-            )
-        elif scene_key == "WhackAMoleScene":
-            assert page.evaluate(
-                "window.__xingyaGame.scene.getScene('WhackAMoleScene').gameStarted"
-            ) is False
-            page.mouse.click(640, 394)
-            page.wait_for_function(
-                "window.__xingyaGame.scene.getScene('WhackAMoleScene').gameStarted"
-            )
-            mole_state = page.evaluate(
-                """() => {
-                  const scene = window.__xingyaGame.scene.getScene('WhackAMoleScene')
-                  scene.spawnMole()
-                  return {
-                    slots: scene.slots.length,
-                    timeLeft: scene.timeLeft,
-                    selected: scene.selectedIndex,
-                  }
-                }"""
-            )
-            assert mole_state["slots"] == 9
-            assert mole_state["timeLeft"] > 0
-            assert mole_state["selected"] == 4
-        elif scene_key == "RainbowBlocksScene":
-            block_state = page.evaluate(
-                """() => {
-                  const scene = window.__xingyaGame.scene.getScene('RainbowBlocksScene')
-                  return {
-                    gameStatus: scene.engineState.gameStatus,
-                    activeCells: scene.engineState.body.flat().filter(cell => cell.val === 1).length,
-                    nextLabel: scene.nextText.text,
-                  }
-                }"""
-            )
-            assert block_state["gameStatus"] == 1
-            assert block_state["activeCells"] > 0
-            assert "Shape" not in block_state["nextLabel"]
-            page.keyboard.press("Enter")
-        else:
-            page.mouse.click(640, 462)
-            page.wait_for_function(
-                "!window.__xingyaGame.scene.getScene('TinyRaceScene').tutorialOverlay"
-            )
-            before_lane = page.evaluate(
-                "window.__xingyaGame.scene.getScene('TinyRaceScene').laneIndex"
-            )
-            page.keyboard.press("a")
-            page.wait_for_function(
-                "beforeLane => window.__xingyaGame.scene.getScene('TinyRaceScene').laneIndex < beforeLane",
-                arg=before_lane,
-            )
-            page.keyboard.press("ArrowRight")
-            page.wait_for_function(
-                "beforeLane => window.__xingyaGame.scene.getScene('TinyRaceScene').laneIndex === beforeLane",
-                arg=before_lane,
-            )
-            page.keyboard.press("a")
-            page.wait_for_function(
-                "beforeLane => window.__xingyaGame.scene.getScene('TinyRaceScene').laneIndex < beforeLane",
-                arg=before_lane,
-            )
-            road_state = page.evaluate(
-                """() => {
-                  const scene = window.__xingyaGame.scene.getScene('TinyRaceScene')
-                  return {
-                    rendererReady: Boolean(scene.raceRenderer),
-                    laneSpacing: scene.raceRenderer.laneSpacing,
-                    threeCanvasCount: document.querySelectorAll('canvas.race-three-canvas').length,
-                    finishDistance: scene.finishDistance,
-                  }
-                }"""
-            )
-            assert road_state["rendererReady"]
-            assert road_state["laneSpacing"] > 0
-            assert road_state["threeCanvasCount"] == 1
-            assert road_state["finishDistance"] > 0
-            page.mouse.click(640, 420)
-            page.wait_for_function(
-                "window.__xingyaGame.scene.getScene('TinyRaceScene').laneIndex === 1"
-            )
-        page.screenshot(path=str(OUTPUT_DIR / f"relaxation-{index}.png"))
-        page.mouse.click(42 if scene_key == "TinyRaceScene" else 72, 42)
-        wait_for_scene(page, "RelaxationHubScene")
-        if scene_key == "TinyRaceScene":
-            page.wait_for_function("document.querySelectorAll('canvas.race-three-canvas').length === 0")
-
-    page.mouse.click(72, 48)
-    wait_for_scene(page, "AdventureMapScene")
-    context.close()
+def assert_fills_screen(page, name):
+    box = page.locator("#game-container > canvas:not(.race-three-canvas)").bounding_box()
+    viewport = page.viewport_size
+    assert abs(box["x"]) < 2 and abs(box["y"]) < 2, (name, box)
+    assert abs(box["width"] - viewport["width"]) < 2 and abs(box["height"] - viewport["height"]) < 2, (name, box)
 
 
-def verify_order_challenge(browser):
-    context = browser.new_context(viewport={"width": 1280, "height": 720})
-    page = context.new_page()
-    page.goto(BASE_URL, wait_until="networkidle")
-    page.wait_for_selector("canvas")
-    wait_for_scene(page, "AdventureMapScene")
-    page.wait_for_function("window.__xingyaStore.persist.hasHydrated()")
-    page.evaluate(
-        """() => {
-                    window.__xingyaStore.setState(state => ({
-                        progress: {
-                            ...state.progress,
-                            comparison: {
-                                ...state.progress.comparison,
-                                unlockedNodeCount: 3,
-                            },
-                        },
-                    }))
-          window.__xingyaStore.getState().startNode('comparison', 'comparison-3')
-          window.__xingyaGame.scene.start('ForestCompareScene')
-        }"""
-    )
-    wait_for_scene(page, "ForestCompareScene")
-    page.wait_for_timeout(TRANSITION_SETTLE_MS)
-
-    choices = page.evaluate(
-        """() => {
-          const scene = window.__xingyaGame.scene.getScene('ForestCompareScene')
-          return scene.answerValues.map((value, index) => ({
-            value,
-            index,
-            x: scene.answerButtons[index].x,
-            y: scene.answerButtons[index].y,
-          }))
-        }"""
-    )
-    for step, choice in enumerate(sorted(choices, key=lambda item: item["value"]), start=1):
-        page.mouse.click(choice["x"], choice["y"])
-        if step < len(choices):
-            page.wait_for_function(
-                "expected => window.__xingyaGame.scene.getScene('ForestCompareScene').orderStep === expected && !window.__xingyaGame.scene.getScene('ForestCompareScene').answering",
-                arg=step,
-            )
-        else:
-            page.wait_for_function(
-                "expected => window.__xingyaStore.getState().nodeCorrect >= expected",
-                arg=1,
-            )
-    page.screenshot(path=str(OUTPUT_DIR / "forest-order-complete.png"))
-    context.close()
+def verify_screen_sizes(browser, errors):
+    """Every screen fills every device, with every button where a finger can reach it."""
+    scenes = ["AdventureMapScene", "LearningHubScene", "CompanionScene", "LearningQuestScene", "RewardScene"]
+    for hub, games in HUBS.items():
+        scenes += [hub, *games]
+    for name, viewport in SCREENS.items():
+        page = open_app(browser, errors, viewport, touch=name != "desktop")
+        for scene in scenes:
+            open_scene(page, scene)
+            assert_fills_screen(page, f"{name} {scene}")
+            # Some things, like the balloons, first float in from outside.
+            page.wait_for_timeout(300)
+            for _ in range(12):
+                outside = page.evaluate(OFF_SCREEN, scene)
+                if not outside:
+                    break
+                page.wait_for_timeout(250)
+            assert not outside, (name, scene, outside)
+            screenshot(page, f"screen-{name}-{scene}")
+        page.context.close()
 
 
-def verify_narrow_landscape(browser):
-    context = browser.new_context(viewport={"width": 844, "height": 390})
-    page = context.new_page()
-    page.goto(BASE_URL, wait_until="networkidle")
-    page.wait_for_selector("canvas")
-    canvas_box = page.locator("canvas").bounding_box()
-    assert canvas_box is not None
-    page.screenshot(path=str(OUTPUT_DIR / "map-narrow-landscape.png"))
-    assert canvas_box["width"] >= 640
-    assert canvas_box["width"] <= 844
-    assert canvas_box["height"] <= 390
-    assert abs((canvas_box["width"] / canvas_box["height"]) - (16 / 9)) < 0.02
-    context.close()
+def turn(page, viewport):
+    page.set_viewport_size(viewport)
+    page.wait_for_timeout(700)
+    assert_fills_screen(page, "after turning")
 
 
-def verify_race_narrow_landscape(browser):
-    context = browser.new_context(viewport={"width": 844, "height": 390})
-    page = context.new_page()
-    page.goto(BASE_URL, wait_until="networkidle")
-    page.wait_for_selector("canvas")
-    wait_for_scene(page, "AdventureMapScene")
-    page.evaluate(
-        """() => {
-          window.__xingyaGame.scene.stop('AdventureMapScene')
-          window.__xingyaGame.scene.start('TinyRaceScene')
-        }"""
-    )
-    wait_for_scene(page, "TinyRaceScene")
-    page.wait_for_function(
-        "window.__xingyaGame.scene.getScene('TinyRaceScene').raceRenderer"
-    )
-    page.wait_for_timeout(TRANSITION_SETTLE_MS)
-    phaser_canvas = page.locator("#game-container > canvas:not(.race-three-canvas)").bounding_box()
-    three_canvas = page.locator("canvas.race-three-canvas").bounding_box()
-    assert phaser_canvas is not None
-    assert three_canvas is not None
-    assert abs(phaser_canvas["x"] - three_canvas["x"]) < 1
-    assert abs(phaser_canvas["y"] - three_canvas["y"]) < 1
-    assert abs(phaser_canvas["width"] - three_canvas["width"]) < 1
-    assert abs(phaser_canvas["height"] - three_canvas["height"]) < 1
-    page.screenshot(path=str(OUTPUT_DIR / "race-narrow-landscape.png"))
-    context.close()
+def verify_turning(browser, errors):
+    """Turning the device keeps the game going in the new shape."""
+    page = open_app(browser, errors, TURNED, touch=True)
+    state = """([key, expression]) => {
+      const scene = window.__xingyaGame.scene.getScene(key)
+      return JSON.stringify(new Function('s', `return ${expression}`)(scene))
+    }"""
+    play = "([key, code]) => new Function('s', code)(window.__xingyaGame.scene.getScene(key))"
+    for scene, code, expression in (
+        ("NumberMergeScene", "s.moves = 7; s.grid[0][0] = 16; s.best = 16", "[s.grid, s.moves, s.best]"),
+        ("ColorSortScene", "s.moves = 3; s.tubes[4].balls.push(s.tubes[0].balls.pop())", "[s.tubes.map(t => t.balls), s.moves]"),
+        ("VibeMatchScene", "s.moves = 4", "[s.cards.map(c => c.emoji), s.moves]"),
+        ("WordDetectiveScene", "s.typeKey('A'); s.typeKey('B')", "[s.words, s.round, s.current]"),
+        ("VibeBandScene", "s.beat[4][6] = true", "s.beat"),
+        ("TinyCountScene", "s.round = 2; s.mistakes = 1", "[s.round, s.mistakes]"),
+        ("LearningQuestScene", "s.correctCount = 3", "s.correctCount"),
+    ):
+        open_scene(page, scene)
+        page.evaluate(play, [scene, code])
+        page.touchscreen.tap(2, TURNED["height"] - 4)
+        before = page.evaluate(state, [scene, expression])
+        for viewport in (PHONE, TURNED):
+            turn(page, viewport)
+            assert page.evaluate(state, [scene, expression]) == before, f"{scene} lost its progress"
+            assert not page.evaluate(OFF_SCREEN, scene), scene
+            assert page.locator(".rotate-hint").count() == 0, scene
+
+    # A fast game that is running keeps running, and offers to start again in the new shape.
+    open_scene(page, "WhackAMoleScene")
+    page.evaluate(play, ["WhackAMoleScene", "s.startGame('normal')"])
+    page.touchscreen.tap(195, 800)
+    turn(page, PHONE)
+    assert page.evaluate(state, ["WhackAMoleScene", "s.gameStarted"]) == "true"
+    screenshot(page, "turned-mole")
+    page.locator(".rotate-hint").click()
+    page.wait_for_timeout(SETTLE_MS)
+    assert page.evaluate(state, ["WhackAMoleScene", "s.gameStarted"]) == "false"
+    assert page.locator(".rotate-hint").count() == 0
+    assert not page.evaluate(OFF_SCREEN, "WhackAMoleScene")
+    page.context.close()
 
 
-def verify_virtual_controls(browser):
-    cases = (
-        ("ThunderFlightScene", "flight-start", "flight-play", "stick"),
-        ("WhackAMoleScene", "mole-start", "mole-play", "dpad"),
-        ("RainbowBlocksScene", "blocks-tutorial", "blocks-play", "dpad"),
-        ("TinyRaceScene", "race-tutorial", "race-play", "horizontal"),
-    )
-    for scene_key, initial_profile, play_profile, direction in cases:
-        context = browser.new_context(viewport={"width": 844, "height": 390}, has_touch=True)
-        page = context.new_page()
-        page.goto(BASE_URL, wait_until="networkidle")
-        page.wait_for_selector("canvas")
-        page.evaluate(
-            "sceneKey => { window.__xingyaGame.scene.stop('AdventureMapScene'); window.__xingyaGame.scene.start(sceneKey) }",
-            scene_key,
-        )
-        wait_for_scene(page, scene_key)
-        page.locator(f'[data-profile="{initial_profile}"]').wait_for()
-        page.get_by_role("button", name="开始").click()
-        page.locator(f'[data-profile="{play_profile}"]').wait_for()
-        assert page.locator(f".virtual-controls--{direction}").count() == 1
-        assert page.get_by_role("button", name="暂停" if scene_key != "RainbowBlocksScene" else "返回").count() == 1
-        if scene_key == "TinyRaceScene":
-            page.evaluate(
-                """() => {
-                    const scene = window.__xingyaGame.scene.getScene('TinyRaceScene')
-                    scene.obstacleEvent.paused = true
-                    scene.coinEvent.paused = true
-                    scene.itemEvent.paused = true
-                    scene.entities.forEach(entity => scene.raceRenderer.removeVisual(entity.visual))
-                    scene.entities = []
-                }"""
-            )
-            assert page.evaluate("window.__xingyaGame.scene.getScene('TinyRaceScene').laneIndex") == 1
-            page.get_by_role("button", name="▶方向").click()
-            page.wait_for_function("window.__xingyaGame.scene.getScene('TinyRaceScene').laneIndex === 2")
-            page.get_by_role("button", name="▶方向").click()
-            page.wait_for_function("window.__xingyaGame.scene.getScene('TinyRaceScene').feedbackText.text === '已经在最右车道'")
-            page.evaluate("window.__xingyaGame.scene.getScene('TinyRaceScene').boostCharges = 1")
-            page.get_by_role("button", name="加速").click()
-            page.wait_for_function(
-                """() => {
-                    const scene = window.__xingyaGame.scene.getScene('TinyRaceScene')
-                    return scene.boostCharges === 0 && scene.boostTime > 0
-                }"""
-            )
-            page.evaluate("window.__xingyaGame.scene.getScene('TinyRaceScene').boostTime = 0")
-            page.get_by_role("button", name="加速").click()
-            page.wait_for_function("window.__xingyaGame.scene.getScene('TinyRaceScene').feedbackText.text === '先收集氮气道具'")
-        page.screenshot(path=str(OUTPUT_DIR / f"controls-{scene_key}.png"))
-        context.close()
+def verify_race_on_phone(browser, errors):
+    page = open_app(browser, errors, PHONE, touch=True)
+    open_scene(page, "TinyRaceScene")
+    page.locator('[data-profile="race-tutorial"]').wait_for()
+    page.get_by_role("button", name="Start").click()
+    page.locator('[data-profile="race-play"]').wait_for()
+    game = page.locator("#game-container > canvas:not(.race-three-canvas)").bounding_box()
+    road = page.locator("canvas.race-three-canvas").bounding_box()
+    assert game is not None and road is not None
+    for side in ("x", "y", "width", "height"):
+        assert abs(game[side] - road[side]) < 1, f"the 3D road does not line up: {game} {road}"
+    page.get_by_role("button", name="Right").click()
+    page.wait_for_function("window.__xingyaGame.scene.getScene('TinyRaceScene').laneIndex === 2")
+    screenshot(page, "race-phone")
+    open_scene(page, "RelaxationHubScene")
+    assert page.locator("canvas.race-three-canvas").count() == 0
+    page.context.close()
 
 
-def verify_portrait_controls(browser):
-    context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True)
-    page = context.new_page()
-    page.goto(BASE_URL, wait_until="networkidle")
-    page.wait_for_selector("canvas")
-    page.evaluate("window.__xingyaGame.scene.stop('AdventureMapScene'); window.__xingyaGame.scene.start('RainbowBlocksScene')")
-    wait_for_scene(page, "RainbowBlocksScene")
-    page.get_by_role("button", name="开始").click()
-    page.locator('[data-profile="blocks-play"]').wait_for()
-    canvas_box = page.locator("#game-container > canvas").bounding_box()
-    dpad_box = page.locator(".virtual-dpad").bounding_box()
-    action_box = page.locator(".virtual-action-zone").bounding_box()
-    assert canvas_box is not None and dpad_box is not None and action_box is not None
-    assert dpad_box["y"] >= canvas_box["y"] + canvas_box["height"]
-    assert dpad_box["x"] >= 0 and dpad_box["x"] + dpad_box["width"] <= 390
-    assert action_box["x"] >= 0 and action_box["x"] + action_box["width"] <= 390
-    assert dpad_box["y"] + dpad_box["height"] <= 844
-    assert action_box["y"] + action_box["height"] <= 844
-    page.screenshot(path=str(OUTPUT_DIR / "controls-portrait-blocks.png"))
-    context.close()
+def verify_touch_controls(browser, errors):
+    page = open_app(browser, errors, PHONE, touch=True)
+    for scene, start, play in (
+        ("ThunderFlightScene", "flight-start", "flight-play"),
+        ("WhackAMoleScene", "mole-start", "mole-play"),
+        ("RainbowBlocksScene", "blocks-tutorial", "blocks-play"),
+    ):
+        open_scene(page, scene)
+        page.locator(f'[data-profile="{start}"]').wait_for()
+        page.get_by_role("button", name="Start").click()
+        page.locator(f'[data-profile="{play}"]').wait_for()
+        screenshot(page, f"controls-{scene}")
+    page.context.close()
 
 
-def verify_game_audio(browser):
-    context = browser.new_context(viewport={"width": 844, "height": 390}, has_touch=True)
-    page = context.new_page()
-    page.goto(BASE_URL, wait_until="networkidle")
-    page.wait_for_selector("canvas")
-    assert page.evaluate("window.__xingyaStore.getState().isMuted") is False
-    page.evaluate("window.__xingyaGame.scene.stop('AdventureMapScene'); window.__xingyaGame.scene.start('RainbowBlocksScene')")
-    wait_for_scene(page, "RainbowBlocksScene")
-    page.get_by_role("button", name="开始").click()
-    page.locator('[data-profile="blocks-play"]').wait_for()
-    page.wait_for_function("window.__xingyaAudio.isBackgroundMusicPlaying()")
-    initial_timer = page.evaluate("window.__xingyaAudio.musicTimer")
-    page.evaluate("Promise.all([window.__xingyaAudio.startBackgroundMusic(), window.__xingyaAudio.startBackgroundMusic()])")
-    assert page.evaluate("window.__xingyaAudio.musicTimer") == initial_timer
+def verify_audio(browser, errors):
+    page = open_app(browser, errors)
+    page.mouse.click(640, 360)
+    playing = "window.__xingyaAudio.isBackgroundMusicPlaying()"
+    page.wait_for_function(playing)
     page.evaluate("window.__xingyaStore.getState().setMuted(true)")
-    page.wait_for_function(
-        "!window.__xingyaAudio.isBackgroundMusicPlaying() && window.__xingyaAudio.activeMusicVoices.size === 0"
-    )
+    page.wait_for_function(f"!{playing} && window.__xingyaAudio.activeMusicVoices.size === 0")
     page.evaluate("window.__xingyaStore.getState().setMuted(false)")
-    page.wait_for_function("window.__xingyaAudio.isBackgroundMusicPlaying()")
-    page.evaluate("window.__xingyaStore.getState().setVolume(0)")
-    page.wait_for_function("!window.__xingyaAudio.isBackgroundMusicPlaying()")
-    page.evaluate("window.__xingyaStore.getState().setVolume(0.5)")
-    page.wait_for_function("window.__xingyaAudio.isBackgroundMusicPlaying()")
-    page.evaluate(
-        """async () => {
-            const suspending = window.__xingyaAudio.suspend()
-            const starting = window.__xingyaAudio.startBackgroundMusic()
-            await Promise.all([suspending, starting])
-        }"""
-    )
-    assert page.evaluate("window.__xingyaAudio.musicTimer") is None
+    page.wait_for_function(playing)
+    page.evaluate("window.__xingyaAudio.suspend()")
+    page.wait_for_function(f"!{playing}")
     page.evaluate("window.__xingyaAudio.resume()")
-    page.wait_for_function("window.__xingyaAudio.isBackgroundMusicPlaying()")
-    page.evaluate(
-        """async () => {
-            const suspending = window.__xingyaAudio.suspend()
-            const resuming = window.__xingyaAudio.resume()
-            await Promise.all([suspending, resuming])
-        }"""
-    )
-    page.wait_for_function("window.__xingyaAudio.isBackgroundMusicPlaying()")
-    page.evaluate(
-        """() => {
-            window.__xingyaAudio.pauseBackgroundMusic()
-            window.__effectToneCount = 0
-            const context = window.__xingyaAudio.audioContext
-            const originalCreateOscillator = context.createOscillator.bind(context)
-            context.createOscillator = () => {
-                window.__effectToneCount += 1
-                return originalCreateOscillator()
-            }
-        }"""
-    )
-    page.get_by_role("button", name="旋转").click()
-    page.wait_for_function("window.__effectToneCount > 0")
-    context.close()
+    page.wait_for_function(playing)
+    open_scene(page, "VibeBandScene")
+    page.wait_for_function(f"!{playing}")
+    open_scene(page, "RelaxationHubScene")
+    page.wait_for_function(playing)
+    page.context.close()
 
 
 def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    errors = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
-        context = browser.new_context(viewport={"width": 1280, "height": 720})
-        page = context.new_page()
-        console_errors = []
-        page.on(
-            "console",
-            lambda message: console_errors.append(message.text)
-            if message.type == "error"
-            else None,
-        )
-        verify_desktop(page, console_errors)
-        verify_companion_book(browser)
-        verify_reward_flow(browser)
-        verify_learning_hub(browser)
-        verify_relaxation_games(browser)
-        verify_order_challenge(browser)
-        verify_narrow_landscape(browser)
-        verify_race_narrow_landscape(browser)
-        verify_virtual_controls(browser)
-        verify_portrait_controls(browser)
-        verify_game_audio(browser)
-        context.close()
+        for check in (
+            verify_start, verify_every_game, verify_reward_flow, verify_screen_sizes,
+            verify_turning, verify_race_on_phone, verify_touch_controls, verify_audio,
+        ):
+            check(browser, errors)
+            assert not errors, f"{check.__name__}:\n" + "\n".join(errors)
+            print(f"{check.__name__} passed", flush=True)
         browser.close()
     print(f"UI verification passed. Screenshots: {OUTPUT_DIR}")
 

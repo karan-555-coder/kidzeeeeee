@@ -4,16 +4,13 @@ import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { showResultPanel } from '../ui/gameKit'
 import { confetti, createBackPill, enableTapSparkles, popHype, textStyle } from '../ui/theme'
+import { onStage, stage } from '../ui/stage'
 
 // Math Dash: a gate runner. A sum appears, two gates race towards you –
 // switch lanes and run through the gate with the right answer to grow your crew.
 
 const QUESTIONS = 10
-const HORIZON_Y = 200
-const BOTTOM_Y = 720
 const PLAYER_Z = 0.86
-const ROAD_TOP = 110
-const ROAD_BOTTOM = 820
 
 interface Question { text: string; answer: number; wrong: number; spoken: string }
 interface Gate { container: Phaser.GameObjects.Container; z: number; correctLane: 0 | 1; resolved: boolean }
@@ -21,6 +18,10 @@ interface Gate { container: Phaser.GameObjects.Container; z: number; correctLane
 export class MathDashScene extends Phaser.Scene {
   private lane: 0 | 1 = 0
   private laneX = 0
+  private horizonY = 200
+  private bottomY = 720
+  private roadTop = 110
+  private roadBottom = 820
   private crew = 1
   private correct = 0
   private asked = 0
@@ -43,7 +44,10 @@ export class MathDashScene extends Phaser.Scene {
   }
 
   create() {
-    const { width } = this.scale
+    const { width, height, portrait } = stage(this)
+    this.horizonY = portrait ? 380 : 200
+    this.roadTop = portrait ? 90 : 110
+    this.roadBottom = portrait ? 620 : 820
     this.lane = 0
     this.laneX = -1
     this.crew = 1
@@ -57,16 +61,21 @@ export class MathDashScene extends Phaser.Scene {
 
     // Sky + far hills.
     const sky = this.add.graphics()
-    sky.fillGradientStyle(0x60C5FF, 0x60C5FF, 0xFFE3F1, 0xFFE3F1, 1)
-    sky.fillRect(0, 0, width, HORIZON_Y + 4)
-    sky.fillStyle(0x7DD87D, 1)
-    sky.fillEllipse(220, HORIZON_Y + 10, 600, 120)
-    sky.fillEllipse(1060, HORIZON_Y + 14, 700, 140)
-    sky.fillStyle(0xFFD23F, 1)
-    sky.fillCircle(560, 150, 34)
     const grass = this.add.graphics()
-    grass.fillGradientStyle(0x6FD56F, 0x6FD56F, 0x2FA84F, 0x2FA84F, 1)
-    grass.fillRect(0, HORIZON_Y, width, BOTTOM_Y - HORIZON_Y)
+    onStage(this, ({ left, top, bottom, fullWidth }) => {
+      this.bottomY = bottom
+      sky.clear()
+      sky.fillGradientStyle(0x60C5FF, 0x60C5FF, 0xFFE3F1, 0xFFE3F1, 1)
+      sky.fillRect(left, top, fullWidth, this.horizonY + 4 - top)
+      sky.fillStyle(0x7DD87D, 1)
+      sky.fillEllipse(left + fullWidth * 0.17, this.horizonY + 10, fullWidth * 0.47, 120)
+      sky.fillEllipse(left + fullWidth * 0.83, this.horizonY + 14, fullWidth * 0.55, 140)
+      sky.fillStyle(0xFFD23F, 1)
+      sky.fillCircle(left + fullWidth * 0.44, this.horizonY - 50, 34)
+      grass.clear()
+      grass.fillGradientStyle(0x6FD56F, 0x6FD56F, 0x2FA84F, 0x2FA84F, 1)
+      grass.fillRect(left, this.horizonY, fullWidth, bottom - this.horizonY)
+    })
     this.road = this.add.graphics()
 
     for (let i = 0; i < 10; i++) {
@@ -83,20 +92,22 @@ export class MathDashScene extends Phaser.Scene {
 
     // HUD.
     createBackPill(this, 'Play Zone', () => this.leave()).container.setDepth(30)
-    const banner = this.add.graphics().setDepth(20)
+    // Upright: the question gets its own row under the back button.
+    const bannerY = portrait ? 108 : 0
+    const banner = this.add.graphics({ y: bannerY }).setDepth(20)
     banner.fillStyle(0x2B2350, 0.2)
     banner.fillRoundedRect(width / 2 - 230, 22, 460, 92, 30)
     banner.fillStyle(0xFFFFFF, 1)
     banner.fillRoundedRect(width / 2 - 230, 14, 460, 92, 30)
     banner.lineStyle(5, 0xFF4F9A, 1)
     banner.strokeRoundedRect(width / 2 - 230, 14, 460, 92, 30)
-    this.questionText = this.add.text(width / 2, 60, 'Math Dash 🏃', textStyle(46, '#FF4F9A')).setOrigin(0.5).setDepth(21)
+    this.questionText = this.add.text(width / 2, 60 + bannerY, 'Math Dash 🏃', textStyle(46, '#FF4F9A')).setOrigin(0.5).setDepth(21)
     this.crewText = this.add.text(width - 40, 40, '', { ...textStyle(26, '#FFFFFF'), stroke: '#2B2350', strokeThickness: 6 }).setOrigin(1, 0.5).setDepth(21)
     this.progressText = this.add.text(width - 40, 80, '', { ...textStyle(20, '#FFFFFF'), stroke: '#2B2350', strokeThickness: 5 }).setOrigin(1, 0.5).setDepth(21)
     this.updateHud()
     enableTapSparkles(this)
 
-    const tip = this.add.text(width / 2, 380, 'Run through the gate with\nthe RIGHT answer!\n\n⬅️ ➡️  or tap left / right\n\nTap to start', {
+    const tip = this.add.text(width / 2, portrait ? height * 0.56 : 380, 'Run through the gate with\nthe RIGHT answer!\n\n⬅️ ➡️  or tap left / right\n\nTap to start', {
       ...textStyle(30, '#FFFFFF'), align: 'center', stroke: '#2B2350', strokeThickness: 7,
     }).setOrigin(0.5).setDepth(40)
     this.tweens.add({ targets: tip, scale: { from: 0.97, to: 1.04 }, duration: 700, yoyo: true, repeat: -1 })
@@ -123,9 +134,9 @@ export class MathDashScene extends Phaser.Scene {
       if (action === GameAction.RIGHT) this.setLane(1)
     })
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (this.finished || p.y < 120) return
+      if (this.finished || p.worldY < 120 + bannerY) return
       if (!this.started) return start()
-      this.setLane(p.x < width / 2 ? 0 : 1)
+      this.setLane(p.worldX < width / 2 ? 0 : 1)
     })
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       inputManager.setControlProfile(null)
@@ -154,13 +165,13 @@ export class MathDashScene extends Phaser.Scene {
       if (s.z > 1.05) s.z -= 1.05
       const y = this.zToY(s.z)
       const scale = this.zToScale(s.z)
-      s.obj.setPosition(this.scale.width / 2 + s.side * (this.roadHalfWidth(s.z) + 60 * scale), y).setScale(scale).setDepth(1 + s.z)
+      s.obj.setPosition(stage(this).width / 2 + s.side * (this.roadHalfWidth(s.z) + 60 * scale), y).setScale(scale).setDepth(1 + s.z)
     })
 
     if (this.gate && moving) {
       const gate = this.gate
       gate.z += this.speed * dt
-      gate.container.setPosition(this.scale.width / 2, this.zToY(gate.z)).setScale(this.zToScale(gate.z)).setDepth(5 + gate.z * 4)
+      gate.container.setPosition(stage(this).width / 2, this.zToY(gate.z)).setScale(this.zToScale(gate.z)).setDepth(5 + gate.z * 4)
       if (!gate.resolved && gate.z >= PLAYER_Z) this.resolveGate(gate)
       if (gate.z > 1.15) {
         gate.container.destroy()
@@ -171,24 +182,24 @@ export class MathDashScene extends Phaser.Scene {
     }
   }
 
-  private zToY(z: number) { return HORIZON_Y + (BOTTOM_Y - HORIZON_Y) * z * z }
+  private zToY(z: number) { return this.horizonY + (this.bottomY - this.horizonY) * z * z }
   private zToScale(z: number) { return 0.12 + 0.95 * z * z }
-  private roadHalfWidth(z: number) { return (ROAD_TOP + (ROAD_BOTTOM - ROAD_TOP) * z * z) / 2 }
-  private laneToX(lane: number, z: number) { return this.scale.width / 2 + lane * this.roadHalfWidth(z) * 0.5 }
+  private roadHalfWidth(z: number) { return (this.roadTop + (this.roadBottom - this.roadTop) * z * z) / 2 }
+  private laneToX(lane: number, z: number) { return stage(this).width / 2 + lane * this.roadHalfWidth(z) * 0.5 }
 
   private drawRoad() {
     const g = this.road
-    const cx = this.scale.width / 2
+    const cx = stage(this).width / 2
     g.clear()
     g.fillStyle(0xF6D7A7, 1)
     g.fillPoints([
-      new Phaser.Math.Vector2(cx - ROAD_TOP / 2 - 12, HORIZON_Y), new Phaser.Math.Vector2(cx + ROAD_TOP / 2 + 12, HORIZON_Y),
-      new Phaser.Math.Vector2(cx + ROAD_BOTTOM / 2 + 60, BOTTOM_Y), new Phaser.Math.Vector2(cx - ROAD_BOTTOM / 2 - 60, BOTTOM_Y),
+      new Phaser.Math.Vector2(cx - this.roadTop / 2 - 12, this.horizonY), new Phaser.Math.Vector2(cx + this.roadTop / 2 + 12, this.horizonY),
+      new Phaser.Math.Vector2(cx + this.roadBottom / 2 + 60, this.bottomY), new Phaser.Math.Vector2(cx - this.roadBottom / 2 - 60, this.bottomY),
     ], true)
     g.fillStyle(0x8E7CC3, 1)
     g.fillPoints([
-      new Phaser.Math.Vector2(cx - ROAD_TOP / 2, HORIZON_Y), new Phaser.Math.Vector2(cx + ROAD_TOP / 2, HORIZON_Y),
-      new Phaser.Math.Vector2(cx + ROAD_BOTTOM / 2, BOTTOM_Y), new Phaser.Math.Vector2(cx - ROAD_BOTTOM / 2, BOTTOM_Y),
+      new Phaser.Math.Vector2(cx - this.roadTop / 2, this.horizonY), new Phaser.Math.Vector2(cx + this.roadTop / 2, this.horizonY),
+      new Phaser.Math.Vector2(cx + this.roadBottom / 2, this.bottomY), new Phaser.Math.Vector2(cx - this.roadBottom / 2, this.bottomY),
     ], true)
     // Dashed center line moving towards the player.
     g.fillStyle(0xFFFFFF, 0.9)
@@ -263,8 +274,8 @@ export class MathDashScene extends Phaser.Scene {
     this.updateHud()
 
     const correctLane: 0 | 1 = Math.random() < 0.5 ? 0 : 1
-    const container = this.add.container(this.scale.width / 2, this.zToY(0)).setScale(this.zToScale(0))
-    const halfRoad = ROAD_BOTTOM / 2 * 0.5
+    const container = this.add.container(stage(this).width / 2, this.zToY(0)).setScale(this.zToScale(0))
+    const halfRoad = this.roadBottom / 2 * 0.5
     ;[0, 1].forEach((lane) => {
       const value = lane === correctLane ? q.answer : q.wrong
       const x = (lane === 0 ? -1 : 1) * halfRoad
@@ -287,7 +298,7 @@ export class MathDashScene extends Phaser.Scene {
 
   private resolveGate(gate: Gate) {
     gate.resolved = true
-    const { width } = this.scale
+    const { width } = stage(this)
     if (this.lane === gate.correctLane) {
       this.correct++
       const gained = 3
@@ -301,7 +312,7 @@ export class MathDashScene extends Phaser.Scene {
       audioManager.playEffect('wrong')
       this.cameras.main.shake(160, 0.006)
       const answerText = this.questionText.text.replace('?', '')
-      popHype(this, width / 2, 300, `Oops! ${answerText}${this.gateAnswer(gate)}`, '#FFFFFF', 36)
+      popHype(this, width / 2, this.horizonY + 100, `Oops! ${answerText}${this.gateAnswer(gate)}`, '#FFFFFF', 36)
     }
     this.updateHud()
   }

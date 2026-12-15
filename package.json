@@ -9,7 +9,7 @@
   "scripts": {
     "postinstall": "patch-package",
     "dev": "vite",
-    "dev:electron": "concurrently \"vite\" \"wait-on http://localhost:3000 && NODE_ENV=development electron .\"",
+    "dev:electron": "concurrently \"vite\" \"wait-on http://localhost:3000 && electron . --dev\"",
     "build": "tsc -b && vite build",
     "build:electron": "npm run build && electron-builder --mac --win",
     "build:electron:mac:x64": "npm run build && electron-builder --mac --x64 --publish never",
@@ -21,6 +21,7 @@
     "mobile:ios": "npm run mobile:sync && cap build ios",
     "assets:learning": "bash scripts/download-learning-assets.sh",
     "lint": "oxlint",
+    "test:early": "node --experimental-strip-types scripts/verify-early-learning.ts",
     "test:generators": "node --experimental-strip-types --experimental-specifier-resolution=node scripts/verify-generators.ts",
     "test:learning": "node --experimental-strip-types --experimental-specifier-resolution=node scripts/verify-learning-content.ts",
     "verify:release": "node scripts/verify-release-version.cjs",
@@ -67,7 +68,7 @@
   },
   "build": {
     "appId": "com.kids.learn-game",
-    "productName": "Tara Trails",
+    "productName": "LilGoat",
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "release"

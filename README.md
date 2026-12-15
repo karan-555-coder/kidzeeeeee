@@ -1,4 +1,4 @@
-# 🌟 Tara Trails · Kids Learning Games
+# 🐐 LilGoat · Kids Learning Games
 
 An offline learning game for kids ages 3 to 6. Tara the star guides kids across floating islands: **Mango Garden**, **Banyan Forest** and **Monsoon Harbor**. Along the way they practice counting, comparing and letter sounds. Then they can visit the Learning Hall or play trending brain games in the Play Zone.
 
@@ -11,12 +11,25 @@ Everything is written in **US English** and read aloud in a **US English (en-US)
 ### Adventure Map
 
 <p align="center">
-	<img src="docs/screenshots/explore-map.png" alt="Tara Trails adventure map with Mango Garden, Banyan Forest and Monsoon Harbor" width="100%" />
+	<img src="docs/screenshots/explore-map.png" alt="LilGoat adventure map with Mango Garden, Banyan Forest and Monsoon Harbor" width="100%" />
 </p>
 
 | 🥭 Mango Garden | 🌳 Banyan Forest | 🌧️ Monsoon Harbor |
 | --- | --- | --- |
 | Count mangoes, add marigolds, take away cookies | Which is more, which is less, line up smallest to biggest | Listen for letters, vowels and picture-letter matching |
+
+### Tiny Stars (ages 3 to 5)
+
+First steps for children who cannot read yet. Every prompt is spoken (tap the 🔊 bar to hear it again), targets are big, nothing is timed, and a wrong tap gives a hint instead of ending the game.
+
+| Game | What kids learn |
+| --- | --- |
+| 🎉 **ABC Party** | Tap A to Z or 1 to 20 to see and hear each one |
+| 🎈 **Letter Balloons** | Hear a letter and pop its balloon (alphabet) |
+| ✏️ **Trace It** | Drag the star to write A to Z and 0 to 9 (writing) |
+| 🐥 **Count & Pop** | Touch each thing once, then say how many (counting to 10) |
+| 🍪 **Snack Math** | Add and take away snacks with pictures (first math) |
+| 🚂 **Number Train** | Find the missing number (number order) |
 
 ### Play Zone (Gen Z style)
 
@@ -35,6 +48,9 @@ Everything is written in **US English** and read aloud in a **US English (en-US)
 
 | Game | What kids learn |
 | --- | --- |
+| 🛠️ **Game Maker** 🔥 | Pick a hero, a place, goodies and trouble, then play your own catch or flying game (creating) |
+| 🎹 **Vibe Band** 🔥 | Light up boxes to make a looping beat (music) |
+| 🔷 **Shape Fit** | Drag every shape into its hole (shapes) |
 | 🏃 **Math Dash** 🔥 | Run through the gate with the right answer and grow your crew (adding, taking away) |
 | 🔢 **Number Merge** 🔥 | Slide and join numbers to reach 64 (doubling, adding) |
 | 🕵️ **Word Detective** 🔥 | Spell the picture word using color clues (spelling, phonics) |
@@ -61,7 +77,7 @@ Everything is written in **US English** and read aloud in a **US English (en-US)
 
 - **Adventure map:** three island worlds, each with 5 levels of 6 to 10 challenges.
 - **Rewards:** stars, a level/XP bar, a daily 🔥 streak with a bonus star, and friend pieces that unlock animal companions (🐰🐊🦜).
-- **Gen Z UI:** neon aurora backgrounds, glass cards, a top HUD (avatar, level, streak, stars, sound), a bottom tab bar (Home / Play / Learn / Friends), filter chips, a "Game of the day" card and an emoji avatar picker.
+- **Gen Z UI:** neon aurora backgrounds, glass cards, a top HUD (avatar, level, streak, stars, sound), a bottom tab bar (Home / Tiny / Play / Learn / Friends), filter chips, a "Game of the day" card and an emoji avatar picker.
 - **Learning Hall:** five modules with local pictures, three-choice cards, a gentle hint and spoken words.
 - **Sound:** an always-on dhol-pop background loop, sound effects and a US English voice. Mute any time with the 🔊 button.
 
@@ -89,13 +105,15 @@ Then open `http://localhost:3000`.
 npm run lint              # code lint (oxlint)
 npm run build             # TypeScript check + Vite production build
 npm run test:learning     # learning content, answers and local images
+npm run test:early        # ages 3 to 5 letters, numbers and tracing shapes
 npm run test:generators   # random question edge cases
 npm run verify:release    # version numbers match across npm, Android and Apple
+python scripts/verify-ui.py   # opens every game in a browser (needs `npm run dev` and Python Playwright)
 ```
 
 ## Desktop and mobile builds
 
-The desktop app is packaged with Electron. Mobile apps use Capacitor with the same React and Phaser code. Phones and tablets support portrait and landscape and respect notches and safe areas.
+The desktop app is packaged with Electron. Mobile apps use Capacitor with the same React and Phaser code. Phones and tablets work upright and sideways: every screen has a layout for both, and the canvas takes the shape of the device (`src/ui/stage.ts`). The layout respects notches and safe areas, and the Android back button steps back inside the game. Supported: Android 7+ (with an up-to-date Android System WebView; the newest emoji pictures need Android 10+) and iOS / iPadOS 15+.
 
 ```bash
 # Desktop
@@ -115,9 +133,13 @@ cd android
 
 The Android project is in `android/` and the iOS project is in `ios/App/`. Store releases must be signed with your own certificates.
 
+## Website
+
+`npm run build` writes the whole site to `dist/`. Upload that folder to any static host over HTTPS; there is no server or database. Files in `dist/assets/` have a hash in their name and can be cached for a year. Do not cache `index.html`, or players will not get updates.
+
 ## GitHub Actions
 
-- `.github/workflows/verify.yml` runs on pushes to `main` and on pull requests. It covers the audit, lint, build, content tests and an offline Android emulator check.
+- `.github/workflows/verify.yml` runs on pushes to `main` and on pull requests. It covers the audit, lint, build, content tests, a browser playthrough of every game and an offline Android emulator check.
 - `.github/workflows/build-artifacts.yml` runs manually or on a `vX.Y.Z` tag. It builds Windows, macOS, Android and iOS packages and publishes a GitHub Release.
 
 ```bash

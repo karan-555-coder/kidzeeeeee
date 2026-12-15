@@ -110,5 +110,5 @@ export function getNextNode(module: GameModule, nodeId: string) {
 
 export function getNextPlayableNode(module: GameModule, completedNodeIds: string[]) {
   return getWorld(module).nodes.find((node) => !completedNodeIds.includes(node.id))
-    ?? getWorld(module).nodes.at(-1)
+    ?? getWorld(module).nodes.slice(-1)[0]
 }

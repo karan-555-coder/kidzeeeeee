@@ -4,15 +4,13 @@ import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { addStatChip, setupGameScreen, showResultPanel } from '../ui/gameKit'
 import { popHype, SKIES, textStyle } from '../ui/theme'
+import { stage, takeCarried } from '../ui/stage'
 
 // Number Merge: slide the tiles, two equal numbers add up into one.
 // Kids practice doubling and addition (2+2=4, 4+4=8 … all the way to 64).
 
 const SIZE = 4
-const TILE = 104
-const GAP = 12
 const GOAL = 64
-const BOARD = SIZE * TILE + (SIZE + 1) * GAP
 const TILE_COLORS: Record<number, number> = {
   2: 0x38BDF8, 4: 0x22C55E, 8: 0xFACC15, 16: 0xFB923C, 32: 0xF43F5E, 64: 0xA855F7, 128: 0xEC4899,
 }
@@ -23,6 +21,9 @@ type Direction = 'left' | 'right' | 'up' | 'down'
 export class NumberMergeScene extends Phaser.Scene {
   private grid: number[][] = []
   private tiles: Phaser.GameObjects.Container[] = []
+  private tile = 104
+  private gap = 12
+  private board = 0
   private boardX = 0
   private boardY = 0
   private moves = 0
@@ -41,7 +42,11 @@ export class NumberMergeScene extends Phaser.Scene {
   }
 
   create() {
-    const { width } = this.scale
+    const { width, portrait } = stage(this)
+    const carried = takeCarried<{ grid: number[][]; moves: number; best: number; sums: number[] }>(this)
+    this.tile = portrait ? 148 : 104
+    this.gap = portrait ? 15 : 12
+    this.board = SIZE * this.tile + (SIZE + 1) * this.gap
     this.grid = Array.from({ length: SIZE }, () => Array<number>(SIZE).fill(0))
     this.tiles = []
     this.ladder = []
@@ -52,13 +57,22 @@ export class NumberMergeScene extends Phaser.Scene {
     this.lastPop = null
 
     setupGameScreen(this, SKIES.dream, 'Number Merge 🔢', 'Slide the tiles! Two same numbers add up into one. Make 64!', () => this.leave())
-    this.boardX = width / 2 - BOARD / 2
-    this.boardY = 128
+    this.boardX = width / 2 - this.board / 2
+    this.boardY = portrait ? 310 : 128
 
     this.drawBoard()
     this.drawSidePanels(width)
-    this.spawnTile()
-    this.spawnTile()
+    if (carried) {
+      this.grid = carried.grid
+      this.moves = carried.moves
+      this.best = carried.best
+      this.movesText.setText(`Moves: ${this.moves}`)
+      this.bestText.setText(`Best: ${this.best}`)
+      carried.sums.forEach((sum) => this.learnSum(sum))
+    } else {
+      this.spawnTile()
+      this.spawnTile()
+    }
     this.renderTiles()
 
     inputManager.setControlProfile(CONTROL_PROFILES.learnDpad)
@@ -73,11 +87,11 @@ export class NumberMergeScene extends Phaser.Scene {
       if (action === GameAction.UP) this.move('up')
       if (action === GameAction.DOWN) this.move('down')
     })
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { this.swipeStart = new Phaser.Math.Vector2(p.x, p.y) })
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { this.swipeStart = new Phaser.Math.Vector2(p.worldX, p.worldY) })
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (!this.swipeStart || this.finished) return
-      const dx = p.x - this.swipeStart.x
-      const dy = p.y - this.swipeStart.y
+      const dx = p.worldX - this.swipeStart.x
+      const dy = p.worldY - this.swipeStart.y
       this.swipeStart = null
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 40) return
       if (Math.abs(dx) > Math.abs(dy)) this.move(dx > 0 ? 'right' : 'left')
@@ -92,22 +106,45 @@ export class NumberMergeScene extends Phaser.Scene {
     audioManager.speak('Swipe to slide the numbers. Two same numbers add together!')
   }
 
+  /** Keeps the board when the device is turned. */
+  carryOver(): unknown {
+    if (this.finished || this.best >= GOAL || !this.canMove()) return null
+    return { grid: this.grid, moves: this.moves, best: this.best, sums: [...this.sumsLearned] }
+  }
+
   private drawBoard() {
     const g = this.add.graphics()
     g.fillStyle(0x2B2350, 0.22)
-    g.fillRoundedRect(this.boardX + 6, this.boardY + 12, BOARD, BOARD, 30)
+    g.fillRoundedRect(this.boardX + 6, this.boardY + 12, this.board, this.board, 30)
     g.fillStyle(0x6D5BD0, 1)
-    g.fillRoundedRect(this.boardX, this.boardY, BOARD, BOARD, 30)
+    g.fillRoundedRect(this.boardX, this.boardY, this.board, this.board, 30)
     g.fillStyle(0xFFFFFF, 0.16)
     for (let r = 0; r < SIZE; r++) {
       for (let c = 0; c < SIZE; c++) {
         const { x, y } = this.cellPosition(r, c)
-        g.fillRoundedRect(x - TILE / 2, y - TILE / 2, TILE, TILE, 20)
+        g.fillRoundedRect(x - this.tile / 2, y - this.tile / 2, this.tile, this.tile, 20)
       }
     }
   }
 
   private drawSidePanels(width: number) {
+    const { portrait } = stage(this)
+    const sums = [4, 8, 16, 32, 64]
+    const addSum = (sum: number, x: number, y: number) => {
+      this.ladder.push(this.add.text(x, y, `${sum / 2} + ${sum / 2} = ${sum}`, {
+        ...textStyle(portrait ? 28 : 22, '#FFFFFF'),
+        backgroundColor: '#00000033',
+        padding: { left: 14, right: 14, top: 4, bottom: 4 },
+      }).setOrigin(0.5).setAlpha(0.45))
+    }
+    if (portrait) {
+      this.add.text(130, 252, '🎯 64', { ...textStyle(44, '#FFFFFF'), stroke: '#A855F7', strokeThickness: 8 }).setOrigin(0.5)
+      this.bestText = addStatChip(this, 360, 254, 'Best: 2', 0xFFF4C2)
+      this.movesText = addStatChip(this, 590, 254, 'Moves: 0')
+      // Below the board: three sums, then two.
+      sums.forEach((sum, i) => addSum(sum, i < 3 ? 130 + i * 230 : 245 + (i - 3) * 230, i < 3 ? 1050 : 1120))
+      return
+    }
     // Left: stats.
     this.add.text(150, 160, 'Goal', textStyle(24, '#FFFFFF')).setOrigin(0.5)
     this.add.text(150, 205, '🎯 64', { ...textStyle(44, '#FFFFFF'), stroke: '#A855F7', strokeThickness: 8 }).setOrigin(0.5)
@@ -118,21 +155,13 @@ export class NumberMergeScene extends Phaser.Scene {
     // Right: the doubling ladder, lights up as you discover each sum.
     const x = width - 150
     this.add.text(x, 150, 'Number ladder', textStyle(22, '#FFFFFF')).setOrigin(0.5)
-    ;[4, 8, 16, 32, 64].forEach((sum, i) => {
-      const half = sum / 2
-      const t = this.add.text(x, 195 + i * 52, `${half} + ${half} = ${sum}`, {
-        ...textStyle(22, '#FFFFFF'),
-        backgroundColor: '#00000033',
-        padding: { left: 14, right: 14, top: 4, bottom: 4 },
-      }).setOrigin(0.5).setAlpha(0.45)
-      this.ladder.push(t)
-    })
+    sums.forEach((sum, i) => addSum(sum, x, 195 + i * 52))
   }
 
   private cellPosition(row: number, col: number) {
     return {
-      x: this.boardX + GAP + col * (TILE + GAP) + TILE / 2,
-      y: this.boardY + GAP + row * (TILE + GAP) + TILE / 2,
+      x: this.boardX + this.gap + col * (this.tile + this.gap) + this.tile / 2,
+      y: this.boardY + this.gap + row * (this.tile + this.gap) + this.tile / 2,
     }
   }
 
@@ -200,7 +229,7 @@ export class NumberMergeScene extends Phaser.Scene {
       const biggest = Math.max(...sums)
       audioManager.playEffect(biggest >= 16 ? 'success' : 'collect')
       this.lastPop?.destroy()
-      this.lastPop = popHype(this, this.scale.width / 2, this.boardY + BOARD / 2, `${biggest / 2} + ${biggest / 2} = ${biggest}!`, '#FFFFFF', 40)
+      this.lastPop = popHype(this, stage(this).width / 2, this.boardY + this.board / 2, `${biggest / 2} + ${biggest / 2} = ${biggest}!`, '#FFFFFF', 40)
       sums.forEach((sum) => this.learnSum(sum))
       if (biggest > this.best) {
         this.best = biggest
@@ -252,13 +281,13 @@ export class NumberMergeScene extends Phaser.Scene {
         const tile = this.add.container(x, y)
         const g = this.add.graphics()
         g.fillStyle(0x000000, 0.18)
-        g.fillRoundedRect(-TILE / 2, -TILE / 2 + 6, TILE, TILE, 20)
+        g.fillRoundedRect(-this.tile / 2, -this.tile / 2 + 6, this.tile, this.tile, 20)
         g.fillStyle(color, 1)
-        g.fillRoundedRect(-TILE / 2, -TILE / 2, TILE, TILE, 20)
+        g.fillRoundedRect(-this.tile / 2, -this.tile / 2, this.tile, this.tile, 20)
         g.fillStyle(0xFFFFFF, 0.28)
-        g.fillRoundedRect(-TILE / 2 + 10, -TILE / 2 + 8, TILE - 20, 18, 9)
+        g.fillRoundedRect(-this.tile / 2 + 10, -this.tile / 2 + 8, this.tile - 20, 18, 9)
         const text = this.add.text(0, 2, String(value), {
-          ...textStyle(value >= 100 ? 40 : 50, '#FFFFFF'),
+          ...textStyle(this.tile * (value >= 100 ? 0.38 : 0.48), '#FFFFFF'),
           stroke: '#2B2350',
           strokeThickness: 6,
         }).setOrigin(0.5)

@@ -31,6 +31,7 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm run test:learning
+      - run: npm run test:early
       - run: npm run test:generators
       - run: python3 -m pip install playwright
       - run: python3 -m playwright install --with-deps chromium

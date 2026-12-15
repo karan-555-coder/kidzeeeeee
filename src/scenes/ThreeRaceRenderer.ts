@@ -52,6 +52,7 @@ export class ThreeRaceRenderer {
 
     this.resizeObserver = new ResizeObserver(() => this.resize())
     this.resizeObserver.observe(this.host)
+    this.resizeObserver.observe(this.phaserCanvas)
     this.resize()
     this.render()
   }
@@ -350,8 +351,11 @@ export class ThreeRaceRenderer {
     this.renderer.domElement.style.left = `${canvasBounds.left - hostBounds.left}px`
     this.renderer.domElement.style.top = `${canvasBounds.top - hostBounds.top}px`
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
-    this.renderer.setSize(width, height, false)
+    // Also sets the CSS size. Without it, high-resolution screens show the road 1.5 times too big.
+    this.renderer.setSize(width, height)
     this.camera.aspect = width / height
+    // A taller view on upright screens keeps all three lanes in sight.
+    this.camera.fov = width < height ? 73 : 58
     this.camera.updateProjectionMatrix()
     this.render()
   }
