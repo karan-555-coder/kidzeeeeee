@@ -5,7 +5,8 @@ import { pinyinGenerator, type PinyinActivity, type PinyinQuestion } from '../ge
 import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
-import { createGameHud, showQuestCheckpoint, syncAudioSettings } from './GameHud'
+import { addHeaderBand, answerSpots, createGameHud, showQuestCheckpoint, syncAudioSettings } from './GameHud'
+import { stage } from '../ui/stage'
 
 export class SoundHarborScene extends Phaser.Scene {
   private question: PinyinQuestion | null = null
@@ -32,39 +33,35 @@ export class SoundHarborScene extends Phaser.Scene {
       return
     }
 
-    const { width, height } = this.scale
+    const { width, portrait } = stage(this)
     this.level = node.level
     this.activity = node.activity as PinyinActivity
     syncAudioSettings()
     this.cameras.main.setBackgroundColor('#FFF1F7')
     this.cameras.main.fadeIn(220)
-    this.createCloudBackground(width, height)
+    this.createCloudBackground()
 
-    this.add.rectangle(width / 2, 0, width, 92, 0xFFE0EC, 1).setOrigin(0.5, 0)
+    addHeaderBand(this, 0xFFE0EC, `Monsoon Harbor · ${node.title}`, '#A53460')
     this.createBackButton()
-    this.add.text(width / 2, 26, `Monsoon Harbor · ${node.title}`, {
-      fontSize: '28px',
-      color: '#A53460',
-      fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
-      fontStyle: 'bold',
-    }).setOrigin(0.5)
     createGameHud(this, '#9A6500')
 
-    this.promptText = this.add.text(width / 2, 145, '', {
+    this.promptText = this.add.text(width / 2, portrait ? 300 : 145, '', {
       fontSize: '34px',
       color: '#79364F',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
       align: 'center',
-      wordWrap: { width: 820 },
+      wordWrap: { width: portrait ? 640 : 820 },
     }).setOrigin(0.5)
 
-    this.imageDisplay = this.add.text(width / 2, 260, '', {
-      fontSize: '94px',
+    this.imageDisplay = this.add.text(width / 2, portrait ? 480 : 260, '', {
+      fontSize: portrait ? '170px' : '94px',
+      // Tall emoji are cut off at the top without this.
+      padding: { top: 28 },
     }).setOrigin(0.5)
 
-    const listenButton = this.add.text(width / 2, 355, 'Listen again', {
-      fontSize: '22px',
+    const listenButton = this.add.text(width / 2, portrait ? 665 : 355, 'Listen again', {
+      fontSize: portrait ? '30px' : '22px',
       color: '#A53460',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
@@ -73,12 +70,12 @@ export class SoundHarborScene extends Phaser.Scene {
     }).setOrigin(0.5).setInteractive({ useHandCursor: true })
     listenButton.on('pointerdown', () => this.replaySound())
 
-    this.feedbackText = this.add.text(width / 2, 460, '', {
+    this.feedbackText = this.add.text(width / 2, portrait ? 775 : 460, '', {
       fontSize: '25px',
       color: '#A53460',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       align: 'center',
-      wordWrap: { width: 850 },
+      wordWrap: { width: portrait ? 640 : 850 },
     }).setOrigin(0.5).setAlpha(0)
 
     this.cleanupInput = inputManager.onInput((action) => this.handleInput(action))
@@ -92,18 +89,19 @@ export class SoundHarborScene extends Phaser.Scene {
     this.nextQuestion()
   }
 
-  private createCloudBackground(width: number, height: number) {
+  private createCloudBackground() {
+    const { left, top, right, bottom } = stage(this)
     const graphics = this.add.graphics()
     graphics.fillStyle(0xFCD7E6, 0.62)
-    graphics.fillCircle(100, 160, 72)
-    graphics.fillCircle(width - 100, 210, 90)
+    graphics.fillCircle(left + 100, top + 200, 72)
+    graphics.fillCircle(right - 100, top + 250, 90)
     graphics.fillStyle(0xFFFFFF, 0.78)
-    graphics.fillCircle(130, height - 130, 34)
-    graphics.fillCircle(165, height - 145, 44)
-    graphics.fillCircle(205, height - 128, 32)
-    graphics.fillCircle(width - 190, height - 120, 38)
-    graphics.fillCircle(width - 148, height - 138, 48)
-    graphics.fillCircle(width - 105, height - 118, 34)
+    graphics.fillCircle(left + 130, bottom - 130, 34)
+    graphics.fillCircle(left + 165, bottom - 145, 44)
+    graphics.fillCircle(left + 205, bottom - 128, 32)
+    graphics.fillCircle(right - 190, bottom - 120, 38)
+    graphics.fillCircle(right - 148, bottom - 138, 48)
+    graphics.fillCircle(right - 105, bottom - 118, 34)
   }
 
   private createBackButton() {
@@ -133,6 +131,12 @@ export class SoundHarborScene extends Phaser.Scene {
         break
       case GameAction.RIGHT:
         this.updateSelection(Math.min(this.optionButtons.length - 1, this.selectedIndex + 1))
+        break
+      case GameAction.UP:
+        this.updateSelection(Math.max(0, this.selectedIndex - 2))
+        break
+      case GameAction.DOWN:
+        this.updateSelection(Math.min(this.optionButtons.length - 1, this.selectedIndex + 2))
         break
       case GameAction.CONFIRM:
         this.checkAnswer()
@@ -174,10 +178,9 @@ export class SoundHarborScene extends Phaser.Scene {
       ? 'Look at the picture, listen, and pick the right letter'
       : 'Listen to the cloud and pick the right letter')
 
-    const optionSpacing = 142
-    const startX = this.scale.width / 2 - optionSpacing * 1.5
+    const spots = answerSpots(this, 555, 142, 920)
     question.options.forEach((option, index) => {
-      const button = this.createOptionButton(startX + index * optionSpacing, 555, option, index)
+      const button = this.createOptionButton(spots[index].x, spots[index].y, option, index)
       this.optionButtons.push(button)
     })
     this.updateSelection(0)
@@ -212,7 +215,7 @@ export class SoundHarborScene extends Phaser.Scene {
       const background = button.getAt(0) as Phaser.GameObjects.Rectangle
       const selected = buttonIndex === index
       background.setStrokeStyle(3, selected ? 0xA53460 : 0xE4AAC0)
-      button.setScale(selected ? 1.08 : 1)
+      button.setScale((selected ? 1.08 : 1) * (stage(this).portrait ? 1.9 : 1))
     })
   }
 

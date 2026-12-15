@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { textStyle } from './theme'
+import { stage } from './stage'
 
 // "Tara" – a glowing little star who guides children around the app.
 // Drawn entirely with Phaser graphics, so no image assets are needed.
@@ -93,7 +94,7 @@ export function createTara(scene: Phaser.Scene, x: number, y: number, size = 1):
     const h = text.height + 26
     // Above Tara if there is room, otherwise beside her (on the side with more space).
     const above = container.y - 70 * size - h - 18 > 8
-    const toRight = container.x < scene.scale.width / 2
+    const toRight = container.x < stage(scene).width / 2
     const g = scene.add.graphics()
     g.fillStyle(0x2B2350, 0.18)
     g.fillRoundedRect(-w / 2 + 3, -h / 2 + 6, w, h, 18)
@@ -108,7 +109,7 @@ export function createTara(scene: Phaser.Scene, x: number, y: number, size = 1):
     let localY: number
     if (above) {
       // Keep the bubble inside the screen horizontally.
-      const shift = Phaser.Math.Clamp(container.x, w / 2 + 10, scene.scale.width - w / 2 - 10) - container.x
+      const shift = Phaser.Math.Clamp(container.x, w / 2 + 10, stage(scene).width - w / 2 - 10) - container.x
       localX = shift
       localY = -70 * size - h / 2 - 16
     } else {

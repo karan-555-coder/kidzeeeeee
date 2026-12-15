@@ -1,5 +1,6 @@
 // Player profile bits that live outside the game store: chosen avatar and the daily streak.
 
+// Keeps the app's earlier name on purpose: changing it would reset saved avatars and streaks.
 const STORAGE_KEY = 'tara-trails-profile'
 
 export const AVATARS = ['🦊', '🐼', '🦄', '🐯', '🐸', '🐵', '🦁', '🐨', '😎', '👾', '🤖', '🧚']

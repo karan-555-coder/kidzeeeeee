@@ -9,7 +9,7 @@ function createWindow() {
     height: 720,
     minWidth: 800,
     minHeight: 600,
-    title: 'Tara Trails - Learning Islands',
+    title: 'LilGoat - Learning Islands',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -19,11 +19,17 @@ function createWindow() {
     fullscreenable: true,
   })
 
-  if (process.env.NODE_ENV === 'development') {
+  if (process.argv.includes('--dev')) {
     mainWindow.loadURL('http://localhost:3000')
   } else {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'))
   }
+
+  // A children's app: never open other windows or leave the game.
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  mainWindow.webContents.on('will-navigate', (event) => {
+    if (event.url !== mainWindow.webContents.getURL()) event.preventDefault()
+  })
 
   mainWindow.on('closed', () => {
     mainWindow = null

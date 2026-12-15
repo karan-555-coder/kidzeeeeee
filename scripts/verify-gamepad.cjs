@@ -7,7 +7,7 @@ app.whenReady().then(async () => {
   const window = new BrowserWindow({
     width: 1280,
     height: 720,
-    title: 'Tara Trails - Gamepad check',
+    title: 'LilGoat - Gamepad check',
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,

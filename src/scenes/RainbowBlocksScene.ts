@@ -4,6 +4,7 @@ import { audioManager } from '../audio/AudioManager'
 import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
+import { COVER, onStage, stage } from '../ui/stage'
 
 const BLOCK_COLORS: Record<string, number> = {
   IShape: 0x52B6FF,
@@ -28,7 +29,7 @@ const BLOCK_NAMES: Record<string, string> = {
 export class RainbowBlocksScene extends Phaser.Scene {
   private readonly columns = 8
   private readonly rows = 14
-  private readonly cellSize = 30
+  private cellSize = 30
   private boardLeft = 0
   private boardTop = 0
   private engine!: Engine
@@ -53,9 +54,10 @@ export class RainbowBlocksScene extends Phaser.Scene {
     this.tutorialOverlay = undefined
     this.gameEnded = false
 
-    const { width, height } = this.scale
+    const { width, height, portrait } = stage(this)
+    this.cellSize = portrait ? 57 : 30
     this.cameras.main.setBackgroundColor('#FAF7FF')
-    this.createBackground(width, height)
+    this.createBackground()
     this.createBackButton()
     this.add.text(width / 2, 42, 'Rainbow Blocks', {
       fontSize: '31px',
@@ -63,14 +65,14 @@ export class RainbowBlocksScene extends Phaser.Scene {
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(0.5)
-    this.add.text(width / 2, 76, 'Left/right to move, up to turn, down to drop', {
+    this.add.text(width / 2 + (portrait ? 40 : 0), 76, 'Left/right to move, up to turn, down to drop', {
       fontSize: '17px',
       color: '#775F92',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
     }).setOrigin(0.5)
 
-    this.boardLeft = width / 2 - 185
-    this.boardTop = 118
+    this.boardLeft = portrait ? 32 : width / 2 - 185
+    this.boardTop = portrait ? 125 : 118
     this.createBoard()
     this.createInfoPanel(width)
 
@@ -100,15 +102,16 @@ export class RainbowBlocksScene extends Phaser.Scene {
     inputManager.setControlProfile(CONTROL_PROFILES.blocksTutorial)
   }
 
-  private createBackground(width: number, height: number) {
+  private createBackground() {
     const graphics = this.add.graphics()
-    graphics.fillStyle(0xFAF7FF, 1)
-    graphics.fillRect(0, 0, width, height)
-    graphics.fillStyle(0xEFDFFF, 0.72)
-    graphics.fillCircle(120, 175, 100)
-    graphics.fillCircle(width - 105, 175, 110)
-    graphics.fillStyle(0xE8F8D8, 0.74)
-    graphics.fillEllipse(width / 2, height + 55, width * 1.2, 220)
+    onStage(this, ({ left, right, bottom, width, fullWidth }) => {
+      graphics.clear()
+      graphics.fillStyle(0xEFDFFF, 0.72)
+      graphics.fillCircle(left + 120, 175, 100)
+      graphics.fillCircle(right - 105, 175, 110)
+      graphics.fillStyle(0xE8F8D8, 0.74)
+      graphics.fillEllipse(width / 2, bottom + 55, fullWidth * 1.2, 220)
+    })
   }
 
   private createBackButton() {
@@ -147,8 +150,10 @@ export class RainbowBlocksScene extends Phaser.Scene {
   }
 
   private createInfoPanel(width: number) {
-    const panelX = width / 2 + 205
-    this.add.rectangle(panelX, 235, 245, 208, 0xFFFFFF, 0.95)
+    const { portrait } = stage(this)
+    const panelX = portrait ? 607 : width / 2 + 205
+    const panelWidth = portrait ? 186 : 245
+    this.add.rectangle(panelX, 235, panelWidth, 208, 0xFFFFFF, 0.95)
       .setStrokeStyle(3, 0xC4A4EA, 0.78)
     this.add.text(panelX, 166, 'Next', {
       fontSize: '20px',
@@ -162,26 +167,26 @@ export class RainbowBlocksScene extends Phaser.Scene {
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
       align: 'center',
-      wordWrap: { width: 200 },
+      wordWrap: { width: panelWidth - 30 },
     }).setOrigin(0.5)
     this.linesText = this.add.text(panelX, 282, '', {
       fontSize: '20px',
       color: '#775F92',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       align: 'center',
-      wordWrap: { width: 200 },
+      wordWrap: { width: panelWidth - 30 },
     }).setOrigin(0.5)
     this.add.text(panelX, 350, 'Fill a row to clear it', {
       fontSize: '15px',
       color: '#8798A4',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       align: 'center',
-      wordWrap: { width: 190 },
+      wordWrap: { width: panelWidth - 30 },
     }).setOrigin(0.5)
   }
 
   private createTutorial(width: number, height: number) {
-    const shade = this.add.rectangle(width / 2, height / 2, width, height, 0xFAF7FF, 0.9)
+    const shade = this.add.rectangle(width / 2, height / 2, COVER, COVER, 0xFAF7FF, 0.9)
     const panel = this.add.rectangle(width / 2, height / 2, 560, 330, 0xFFFFFF, 0.98)
       .setStrokeStyle(4, 0xB785E2, 0.9)
     const title = this.add.text(width / 2, height / 2 - 118, 'How to play Rainbow Blocks', {
@@ -207,6 +212,7 @@ export class RainbowBlocksScene extends Phaser.Scene {
   private handleInput(action: GameAction) {
     if (this.tutorialOverlay) {
       if (action === GameAction.CONFIRM || action === GameAction.OPTION_1) this.dismissTutorial()
+      if (action === GameAction.BACK) this.returnToHub()
       return
     }
     if (action === GameAction.BACK) {
@@ -284,7 +290,7 @@ export class RainbowBlocksScene extends Phaser.Scene {
     const lines = this.engineState.statistic.countLinesReduced
     audioManager.playEffect(lines > 0 ? 'success' : 'fail')
     if (lines > 0) useGameStore.getState().addStars(Math.min(3, lines))
-    const panel = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, 450, 215, 0xFFFFFF, 0.97)
+    const panel = this.add.rectangle(stage(this).width / 2, stage(this).height / 2, 450, 215, 0xFFFFFF, 0.97)
       .setStrokeStyle(4, 0xB785E2, 0.9)
     this.add.text(panel.x, panel.y - 46, 'Round complete!', {
       fontSize: '31px',

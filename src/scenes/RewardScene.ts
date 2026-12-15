@@ -5,6 +5,7 @@ import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
 import { syncAudioSettings } from './GameHud'
+import { stage } from '../ui/stage'
 
 export class RewardScene extends Phaser.Scene {
   private cleanupInput: (() => void) | null = null
@@ -15,7 +16,8 @@ export class RewardScene extends Phaser.Scene {
 
   create() {
     inputManager.setControlProfile(CONTROL_PROFILES.reward)
-    const { width, height } = this.scale
+    const { width, height, bottom, portrait } = stage(this)
+    const dy = portrait ? 210 : 0
     const reward = useGameStore.getState().lastReward
     syncAudioSettings()
     this.cameras.main.setBackgroundColor('#FFF8E1')
@@ -34,9 +36,9 @@ export class RewardScene extends Phaser.Scene {
     // Rainbow arcs
     const colors = [0xFF5252, 0xFF9100, 0xFFD740, 0x69F0AE, 0x448AFF, 0xB388FF]
     colors.forEach((color, i) => {
-      const arc = this.add.arc(width / 2, height + 200, 600 + i * 40, 180, 360, false, color, 0.3)
+      const arc = this.add.arc(width / 2, bottom + 200, 600 + i * 40, 180, 360, false, color, 0.3)
       this.tweens.add({
-        targets: arc, y: height - 100, alpha: 0.6,
+        targets: arc, y: bottom + 4, alpha: 0.6,
         duration: 600, delay: i * 100, ease: 'Back.easeOut',
       })
     })
@@ -49,34 +51,34 @@ export class RewardScene extends Phaser.Scene {
     }).setOrigin(0.5)
 
     this.tweens.add({
-      targets: congrats, y: 180,
+      targets: congrats, y: 180 + dy,
       duration: 800, ease: 'Bounce.easeOut',
     })
 
-    this.add.text(width / 2, 250, `${reward?.worldName ?? 'Island'} · ${reward?.nodeTitle ?? 'Challenge'}`, {
+    this.add.text(width / 2, 250 + dy, `${reward?.worldName ?? 'Island'} · ${reward?.nodeTitle ?? 'Challenge'}`, {
       fontSize: '25px',
       color: '#6C5E42',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(0.5)
 
-    const rewardPanel = this.add.rectangle(width / 2, 360, 500, 132, 0xFFFFFF, 0.9)
+    const rewardPanel = this.add.rectangle(width / 2, 360 + dy, 500, 132, 0xFFFFFF, 0.9)
       .setStrokeStyle(3, 0xFFD05B, 0.9)
     const starsEarned = reward?.starsEarned ?? 0
     const fragmentsEarned = reward?.fragmentsEarned ?? 0
-    this.add.text(width / 2 - 116, 338, `Stars +${starsEarned}`, {
+    this.add.text(width / 2 - 116, 338 + dy, `Stars +${starsEarned}`, {
       fontSize: '28px',
       color: '#A76400',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(0.5)
-    this.add.text(width / 2 + 116, 338, `Pieces +${fragmentsEarned}`, {
+    this.add.text(width / 2 + 116, 338 + dy, `Pieces +${fragmentsEarned}`, {
       fontSize: '28px',
       color: '#A53460',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(0.5)
-    this.add.text(width / 2, 390, reward?.worldComplete
+    this.add.text(width / 2, 390 + dy, reward?.worldComplete
       ? 'This island is complete. Your friend is waiting!'
       : reward?.nextUnlockedTitle
         ? `New stop unlocked: ${reward.nextUnlockedTitle}`
@@ -101,7 +103,7 @@ export class RewardScene extends Phaser.Scene {
       }).explode()
     })
 
-    const continueBtn = this.add.text(width / 2, height + 50, this.getNextActionLabel(), {
+    const continueBtn = this.add.text(width / 2, bottom + 50, this.getNextActionLabel(), {
       fontSize: '30px',
       color: '#FFFFFF',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
@@ -111,7 +113,7 @@ export class RewardScene extends Phaser.Scene {
     }).setOrigin(0.5).setInteractive({ useHandCursor: true })
 
     this.tweens.add({
-      targets: continueBtn, y: height - 120,
+      targets: continueBtn, y: portrait ? 850 : height - 120,
       duration: 500, delay: 1000, ease: 'Back.easeOut',
     })
 

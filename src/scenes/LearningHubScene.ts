@@ -4,6 +4,7 @@ import { getLearningModule, LEARNING_MODULE_ORDER, type LearningModuleId } from 
 import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { addOrb, addPageTitle, addTag, createGlassCard, createHud, createTabBar, drawAurora, NEON, neonText, plainText, type GlassCard } from '../ui/genz'
+import { stage } from '../ui/stage'
 import { enableTapSparkles } from '../ui/theme'
 
 const MODULE_EMOJI: Record<LearningModuleId, string> = {
@@ -22,8 +23,8 @@ const MODULE_VIBE: Record<LearningModuleId, string> = {
   poetry: 'Sing-along mode 🎵',
 }
 
-// Bento layout: three cards on top, two wide cards below.
-const LAYOUT = [
+// Bento layout for wide screens: three cards on top, two wide cards below.
+const WIDE_LAYOUT = [
   { x: 44, y: 196, w: 384, h: 196 },
   { x: 448, y: 196, w: 384, h: 196 },
   { x: 852, y: 196, w: 384, h: 196 },
@@ -66,9 +67,17 @@ export class LearningHubScene extends Phaser.Scene {
     this.cleanupInput = null
   }
 
+  private boxFor(index: number) {
+    const { portrait, top, bottom } = stage(this)
+    if (!portrait) return WIDE_LAYOUT[index]
+    const firstY = top + 186
+    const step = (bottom - 130 - firstY) / LEARNING_MODULE_ORDER.length
+    return { x: 30, y: firstY + index * step, w: 660, h: step - 16 }
+  }
+
   private createCard(moduleId: LearningModuleId, index: number): GlassCard {
     const module = getLearningModule(moduleId)
-    const box = LAYOUT[index]
+    const box = this.boxFor(index)
     const { w, h } = box
     const card = createGlassCard(this, box.x + w / 2, box.y + h / 2, w, h, module.accentColor, () => {
       this.updateSelection(index)
@@ -79,10 +88,11 @@ export class LearningHubScene extends Phaser.Scene {
     card.hit.on('pointerover', () => this.tweens.add({ targets: orb, angle: 12, scale: 1.15, duration: 140 }))
     card.hit.on('pointerout', () => this.tweens.add({ targets: orb, angle: 0, scale: 1, duration: 140 }))
     const textX = -w / 2 + 132
+    const { portrait } = stage(this)
     c.add(this.add.text(textX, -h / 2 + 40, module.name, neonText(27, '#FFFFFF', module.accentColor)).setOrigin(0, 0.5))
-    c.add(this.add.text(textX, -h / 2 + 72, MODULE_VIBE[moduleId], plainText(15, '#FFD9F5')).setOrigin(0, 0.5))
+    c.add(this.add.text(textX, -h / 2 + 72, MODULE_VIBE[moduleId], plainText(portrait ? 18 : 15, '#FFD9F5')).setOrigin(0, 0.5))
     c.add(this.add.text(textX, 14, module.description, {
-      ...plainText(16, '#E4DBFF', false),
+      ...plainText(portrait ? 19 : 16, '#E4DBFF', false),
       wordWrap: { width: w - 160 },
       lineSpacing: -2,
     }).setOrigin(0, 0.5))
@@ -98,6 +108,11 @@ export class LearningHubScene extends Phaser.Scene {
     const i = this.selectedIndex
     if (action === GameAction.LEFT) this.updateSelection((i - 1 + this.cards.length) % this.cards.length)
     if (action === GameAction.RIGHT) this.updateSelection((i + 1) % this.cards.length)
+    if (stage(this).portrait) {
+      if (action === GameAction.UP) this.updateSelection((i - 1 + this.cards.length) % this.cards.length)
+      if (action === GameAction.DOWN) this.updateSelection((i + 1) % this.cards.length)
+      return
+    }
     if (action === GameAction.DOWN) this.updateSelection(i < 3 ? (i === 2 ? 4 : 3 + Math.min(i, 1)) : i)
     if (action === GameAction.UP) this.updateSelection(i >= 3 ? (i === 3 ? 0 : 2) : i)
   }

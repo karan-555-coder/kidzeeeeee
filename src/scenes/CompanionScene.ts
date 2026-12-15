@@ -6,6 +6,7 @@ import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
 import { addPageTitle, createGlassCard, createHud, createTabBar, drawAurora, NEON, neonText, plainText, type GlassCard } from '../ui/genz'
 import { enableTapSparkles } from '../ui/theme'
+import { stage } from '../ui/stage'
 
 const COMPANION_EMOJI: Record<GameModule, string> = { math: '🐰', comparison: '🐊', pinyin: '🦜' }
 
@@ -19,8 +20,6 @@ interface CompanionCard {
   barWidth: number
 }
 
-const CARD_W = 360
-const CARD_H = 340
 
 export class CompanionScene extends Phaser.Scene {
   private cards: CompanionCard[] = []
@@ -36,7 +35,7 @@ export class CompanionScene extends Phaser.Scene {
 
   create() {
     inputManager.setControlProfile(CONTROL_PROFILES.navigation)
-    const { width } = this.scale
+    const { width, bottom, portrait } = stage(this)
     this.cards = []
     this.selectedIndex = 0
     this.leaving = false
@@ -46,9 +45,9 @@ export class CompanionScene extends Phaser.Scene {
     addPageTitle(this, 'Friends 🐾', 'Collect pieces to unlock your island squad 💚', NEON.lime)
 
     WORLD_ORDER.forEach((module, index) => {
-      this.cards.push(this.createCard(width / 2 + (index - 1) * (CARD_W + 30), 372, module, index))
+      this.cards.push(this.createCard(module, index))
     })
-    this.detailText = this.add.text(width / 2, 578, '', { ...plainText(19, '#E4DBFF', false), align: 'center', wordWrap: { width: 900 } }).setOrigin(0.5)
+    this.detailText = this.add.text(width / 2, portrait ? bottom - 160 : 578, '', { ...plainText(portrait ? 22 : 19, '#E4DBFF', false), align: 'center', wordWrap: { width: portrait ? 640 : 900 } }).setOrigin(0.5)
 
     createTabBar(this, 'friends', () => this.release())
     enableTapSparkles(this)
@@ -70,29 +69,41 @@ export class CompanionScene extends Phaser.Scene {
     this.unsubscribeStore = null
   }
 
-  private createCard(x: number, y: number, module: GameModule, index: number): CompanionCard {
+  private createCard(module: GameModule, index: number): CompanionCard {
     const world = getWorld(module)
-    const card = createGlassCard(this, x, y, CARD_W, CARD_H, world.primaryColor, () => {
+    const { width, top, bottom, portrait } = stage(this)
+    const firstY = top + 190
+    const step = (bottom - 205 - firstY) / WORLD_ORDER.length
+    const w = portrait ? 660 : 360
+    const h = portrait ? step - 16 : 340
+    const x = portrait ? width / 2 : width / 2 + (index - 1) * (w + 30)
+    const y = portrait ? firstY + index * step + h / 2 : 372
+    const card = createGlassCard(this, x, y, w, h, world.primaryColor, () => {
       this.updateSelection(index)
       this.cheer(index)
     }, 30)
     const c = card.container
+    // Upright: the friend on the left and the words on the right.
+    const faceX = portrait ? -w / 2 + 125 : 0
+    const faceY = portrait ? 4 : -66
+    const textX = portrait ? 90 : 0
+    const textY = portrait ? -80 : 0
     const halo = this.add.graphics()
     halo.fillStyle(world.primaryColor, 0.35)
-    halo.fillCircle(0, -70, 76)
+    halo.fillCircle(faceX, faceY - 4, 76)
     halo.fillStyle(world.primaryColor, 0.6)
-    halo.fillCircle(0, -70, 60)
-    const emoji = this.add.text(0, -66, COMPANION_EMOJI[module], { fontSize: '84px', fontFamily: 'sans-serif' }).setOrigin(0.5)
-    this.tweens.add({ targets: emoji, y: -76, duration: 1000 + index * 150, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
-    const name = this.add.text(0, 34, world.companionName, neonText(28, '#FFFFFF', world.primaryColor)).setOrigin(0.5)
-    const home = this.add.text(0, 68, `📍 ${world.name}`, plainText(16, '#C9B8FF', false)).setOrigin(0.5)
+    halo.fillCircle(faceX, faceY - 4, 60)
+    const emoji = this.add.text(faceX, faceY, COMPANION_EMOJI[module], { fontSize: '84px', fontFamily: 'sans-serif' }).setOrigin(0.5)
+    this.tweens.add({ targets: emoji, y: faceY - 10, duration: 1000 + index * 150, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
+    const name = this.add.text(textX, textY + 34, world.companionName, neonText(28, '#FFFFFF', world.primaryColor)).setOrigin(0.5)
+    const home = this.add.text(textX, textY + 68, `📍 ${world.name}`, plainText(16, '#C9B8FF', false)).setOrigin(0.5)
     const barWidth = 250
-    const barBack = this.add.graphics()
+    const barBack = this.add.graphics({ x: textX, y: textY })
     barBack.fillStyle(0xFFFFFF, 0.14)
     barBack.fillRoundedRect(-barWidth / 2, 98, barWidth, 16, 8)
-    const bar = this.add.graphics()
-    const status = this.add.text(0, 136, '', plainText(17, '#FFFFFF')).setOrigin(0.5)
-    const tag = this.add.text(CARD_W / 2 - 20, -CARD_H / 2 + 24, '', {
+    const bar = this.add.graphics({ x: textX, y: textY })
+    const status = this.add.text(textX, textY + 136, '', plainText(17, '#FFFFFF')).setOrigin(0.5)
+    const tag = this.add.text(w / 2 - 20, -h / 2 + 24, '', {
       ...plainText(14, '#1A0B3A'),
       backgroundColor: '#FFFFFF',
       padding: { left: 10, right: 10, top: 3, bottom: 3 },

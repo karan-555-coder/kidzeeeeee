@@ -127,6 +127,26 @@ export const CONTROL_PROFILES = {
     buttons: [actionButton(GameAction.CONFIRM, 'A', 'Pick / drop'), actionButton(GameAction.BACK, 'B', 'Back')],
     keyboardHint: 'Keyboard: ⬅️ ➡️ choose tube · Enter pick / drop · Esc back', gamepadHint: 'Gamepad: D-pad choose · A pick / drop · B back',
   },
+  tracePlay: {
+    id: 'trace-play', direction: 'none', buttons: [],
+    keyboardHint: 'Drag the star · Keyboard: Enter trace · ⬅️ ➡️ change letter · Esc back', gamepadHint: 'Gamepad: A trace · D-pad change letter · B back',
+  },
+  shapePlay: {
+    id: 'shape-play', direction: 'none', buttons: [],
+    keyboardHint: 'Drag shapes · Keyboard: arrows select · Enter pick shape, then hole · Esc back', gamepadHint: 'Gamepad: D-pad select · A pick · B back',
+  },
+  makerBuild: {
+    id: 'maker-build', direction: 'none', buttons: [],
+    keyboardHint: 'Keyboard: arrows change · Enter play · Esc back', gamepadHint: 'Gamepad: D-pad change · A play · B back',
+  },
+  makerPlay: {
+    id: 'maker-play', direction: 'none', buttons: [],
+    keyboardHint: 'Drag your hero · Keyboard: arrows move · Esc back', gamepadHint: 'Gamepad: stick/D-pad move · B back',
+  },
+  bandPlay: {
+    id: 'band-play', direction: 'none', buttons: [],
+    keyboardHint: 'Tap the boxes · Keyboard: arrows move · Enter sound on/off · P play/stop · Esc back', gamepadHint: 'Gamepad: D-pad move · A on/off · B back',
+  },
   learnResult: {
     id: 'learn-result', direction: 'none',
     buttons: [actionButton(GameAction.CONFIRM, 'A', 'Play again'), actionButton(GameAction.BACK, 'B', 'Back')],

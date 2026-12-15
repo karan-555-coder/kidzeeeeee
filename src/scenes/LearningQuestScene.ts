@@ -5,6 +5,8 @@ import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
 import { syncAudioSettings } from './GameHud'
+import { onStage, stage, takeCarried } from '../ui/stage'
+import { createPillButton } from '../ui/theme'
 
 export class LearningQuestScene extends Phaser.Scene {
   private moduleId: LearningModuleId = 'pinyin'
@@ -34,11 +36,11 @@ export class LearningQuestScene extends Phaser.Scene {
 
   create() {
     inputManager.setControlProfile(CONTROL_PROFILES.question)
-    const { width, height } = this.scale
+    const { width, portrait } = stage(this)
     this.definition = getLearningModule(this.moduleId)
     this.cameras.main.setBackgroundColor('#FFFFFF')
     syncAudioSettings()
-    this.createBackground(width, height)
+    this.createBackground()
     this.createBackButton()
 
     this.add.text(width / 2, 40, this.definition.name, {
@@ -62,22 +64,22 @@ export class LearningQuestScene extends Phaser.Scene {
     }).setOrigin(0.5).setInteractive({ useHandCursor: true })
     listenButton.on('pointerdown', () => this.playCurrentQuestion())
 
-    this.imageDisplay = this.add.image(width / 2, 245, this.definition.questions[0].imageKey)
-      .setDisplaySize(156, 156)
-    this.promptText = this.add.text(width / 2, 395, '', {
-      fontSize: '31px',
+    this.imageDisplay = this.add.image(width / 2, portrait ? 370 : 245, this.definition.questions[0].imageKey)
+      .setDisplaySize(portrait ? 270 : 156, portrait ? 270 : 156)
+    this.promptText = this.add.text(width / 2, portrait ? 645 : 395, '', {
+      fontSize: portrait ? '40px' : '31px',
       color: '#314B59',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
       align: 'center',
-      wordWrap: { width: 860 },
+      wordWrap: { width: portrait ? 640 : 860 },
     }).setOrigin(0.5)
-    this.feedbackText = this.add.text(width / 2, 458, '', {
-      fontSize: '21px',
+    this.feedbackText = this.add.text(width / 2, portrait ? 765 : 458, '', {
+      fontSize: portrait ? '27px' : '21px',
       color: '#8B5A25',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       align: 'center',
-      wordWrap: { width: 840 },
+      wordWrap: { width: portrait ? 640 : 840 },
     }).setOrigin(0.5).setAlpha(0)
 
     this.cleanupInput = inputManager.onInput((action) => this.handleInput(action))
@@ -87,19 +89,27 @@ export class LearningQuestScene extends Phaser.Scene {
       this.cleanupInput = null
       audioManager.stop()
     })
-    this.resetSession()
+    this.resetSession(takeCarried<{ correct: number }>(this)?.correct)
     this.cameras.main.fadeIn(220)
   }
 
-  private createBackground(width: number, height: number) {
+  /** Keeps the stars collected in this round when the device is turned. */
+  carryOver(): unknown {
+    return this.sessionComplete || this.answering ? null : { correct: this.correctCount }
+  }
+
+  private createBackground() {
     const graphics = this.add.graphics()
-    graphics.fillStyle(0xFFFFFF, 1)
-    graphics.fillRect(0, 0, width, height)
-    graphics.fillStyle(this.definition.accentColor, 0.12)
-    graphics.fillCircle(100, 150, 110)
-    graphics.fillCircle(width - 100, 150, 110)
-    graphics.fillStyle(0xF7FBFD, 1)
-    graphics.fillRoundedRect(width / 2 - 230, 125, 460, 235, 34)
+    onStage(this, ({ left, right, width, portrait }) => {
+      const circleY = portrait ? 250 : 150
+      graphics.clear()
+      graphics.fillStyle(this.definition.accentColor, 0.12)
+      graphics.fillCircle(left + 100, circleY, 110)
+      graphics.fillCircle(right - 100, circleY, 110)
+      graphics.fillStyle(0xF7FBFD, 1)
+      if (portrait) graphics.fillRoundedRect(width / 2 - 260, 190, 520, 365, 40)
+      else graphics.fillRoundedRect(width / 2 - 230, 125, 460, 235, 34)
+    })
   }
 
   private createBackButton() {
@@ -114,10 +124,10 @@ export class LearningQuestScene extends Phaser.Scene {
     button.on('pointerdown', () => this.returnToHub())
   }
 
-  private resetSession() {
+  private resetSession(correctCount = 0) {
     this.questionOrder = this.shuffle([...this.definition.questions])
     this.questionIndex = 0
-    this.correctCount = 0
+    this.correctCount = correctCount
     this.sessionComplete = false
     this.nextQuestion()
   }
@@ -135,25 +145,27 @@ export class LearningQuestScene extends Phaser.Scene {
     this.promptText.setText(this.currentQuestion.prompt)
     this.progressText.setText(`Progress ${this.correctCount}/${this.definition.sessionQuestions}`)
 
-    const spacing = 250
-    const startX = this.scale.width / 2 - spacing
+    const { width, portrait } = stage(this)
     this.currentQuestion.options.forEach((option, index) => {
-      this.optionButtons.push(this.createOptionButton(startX + index * spacing, 565, option, index))
+      this.optionButtons.push(portrait
+        ? this.createOptionButton(width / 2, 890 + index * 128, option, index)
+        : this.createOptionButton(width / 2 + (index - 1) * 250, 565, option, index))
     })
     this.updateSelection(0)
   }
 
   private createOptionButton(x: number, y: number, label: string, index: number) {
-    const background = this.add.rectangle(0, 0, 210, 74, 0xFFFFFF, 0.96)
+    const { portrait } = stage(this)
+    const background = this.add.rectangle(0, 0, portrait ? 560 : 210, portrait ? 106 : 74, 0xFFFFFF, 0.96)
       .setStrokeStyle(3, this.definition.accentColor, 0.46)
       .setInteractive({ useHandCursor: true })
     const text = this.add.text(0, 0, label, {
-      fontSize: label.length > 14 ? '20px' : '27px',
+      fontSize: portrait ? '40px' : label.length > 14 ? '20px' : '27px',
       color: '#314B59',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
       align: 'center',
-      wordWrap: { width: 180 },
+      wordWrap: { width: portrait ? 520 : 180 },
     }).setOrigin(0.5)
     const button = this.add.container(x, y, [background, text])
     background.on('pointerdown', () => {
@@ -259,7 +271,14 @@ export class LearningQuestScene extends Phaser.Scene {
     this.optionButtons = []
     this.progressText.setText(`Round done ${this.definition.sessionQuestions}/${this.definition.sessionQuestions}`)
     this.promptText.setText('You collected all the stars!')
-    this.feedbackText.setText('Press Enter to play again or Esc to go back.').setColor('#2F8751').setAlpha(1)
+    this.feedbackText.setText('+2 stars!').setColor('#2F8751').setAlpha(1)
+    const { width, portrait } = stage(this)
+    const y = portrait ? 930 : 565
+    const size = { width: 250, height: portrait ? 84 : 66, size: 26 }
+    this.optionButtons = [
+      createPillButton(this, width / 2 - 140, y, 'Play again', 0x8B5CF6, () => this.resetSession(), size).container,
+      createPillButton(this, width / 2 + 140, y, 'Learning Hall', 0x14B8A6, () => this.returnToHub(), size).container,
+    ]
     useGameStore.getState().addStars(2)
   }
 

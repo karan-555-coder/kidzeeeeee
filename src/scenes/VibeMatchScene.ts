@@ -4,16 +4,16 @@ import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
 import { enableTapSparkles, confetti, createBackPill, createPillButton, drawSky, popHype, SKIES, textStyle } from '../ui/theme'
+import { COVER, stage, takeCarried } from '../ui/stage'
 
 // Gen Z emoji memory game: flip two cards, find matching pairs.
 
-const EMOJIS = ['🦄', '🍕', '😎', '🌈', '🐼', '🍩', '🚀', '🦋', '🥭', '🦚', '🐯', '🪁', '🍦', '🎧', '🛼', '👑']
+const EMOJIS = ['🦄', '🍕', '😎', '🌈', '🐼', '🍩', '🚀', '🦋', '🥭', '🦚', '🐯', '🪁', '🍦', '🎧', '🛹', '👑']
 const HYPE = ['Slay! 💅', 'No cap! 🧢', 'Big W! 🏆', 'Vibing ✨', 'Iconic! 💖', 'Main character! ⭐', 'Bussin! 😋', 'Lit! 🔥', 'GOAT! 🐐']
-const NOPE = ['Nah, try again 😅', 'So close! 🫶', 'Almost! 👀']
+const NOPE = ['Nah, try again 😅', 'So close! 💖', 'Almost! 👀']
 const CARD_COLORS = [0xFF4F9A, 0x8B5CF6, 0x14B8A6, 0xFF9F1C, 0x38BDF8, 0xF43F5E]
 
-const COLUMNS = 4
-const ROWS = 3
+const CARDS = 12
 const CARD_W = 150
 const CARD_H = 150
 
@@ -30,6 +30,9 @@ interface MemoryCard {
 export class VibeMatchScene extends Phaser.Scene {
   private cards: MemoryCard[] = []
   private cursor = 0
+  private columns = 4
+  private rows = 3
+  private size = 1
   private open: MemoryCard[] = []
   private busy = false
   private moves = 0
@@ -47,7 +50,11 @@ export class VibeMatchScene extends Phaser.Scene {
   }
 
   create() {
-    const { width } = this.scale
+    const { width, portrait } = stage(this)
+    const carried = takeCarried<{ deck: string[]; matched: boolean[]; moves: number; elapsed: number }>(this)
+    this.columns = portrait ? 3 : 4
+    this.rows = CARDS / this.columns
+    this.size = portrait ? 1.22 : 1
     this.cards = []
     this.cursor = 0
     this.open = []
@@ -61,18 +68,30 @@ export class VibeMatchScene extends Phaser.Scene {
     drawSky(this, SKIES.candy, { hills: false })
     createBackPill(this, 'Play Zone', () => this.leave())
 
-    this.add.text(width / 2, 44, 'Vibe Match ✨', {
+    this.add.text(width / 2, portrait ? 122 : 44, 'Vibe Match ✨', {
       ...textStyle(46, '#FFFFFF'),
       stroke: '#2B2350',
       strokeThickness: 8,
     }).setOrigin(0.5)
-    this.add.text(width / 2, 88, 'Flip two cards and find the matching emoji pairs', {
+    this.add.text(width / 2, portrait ? 174 : 88, 'Flip two cards and find the matching emoji pairs', {
       ...textStyle(20, '#FFFFFF'),
       shadow: { offsetX: 0, offsetY: 2, color: 'rgba(43,35,80,0.55)', blur: 4, fill: true },
     }).setOrigin(0.5)
 
     this.createStats(width)
-    this.createBoard(width)
+    this.createBoard(width, carried?.deck)
+    if (carried) {
+      this.moves = carried.moves
+      this.elapsed = carried.elapsed
+      this.cards.forEach((card, i) => {
+        if (!carried.matched[i]) return
+        card.matched = true
+        card.faceUp = true
+        card.back.setVisible(false)
+        card.face.setVisible(true)
+      })
+      this.pairsFound = carried.matched.filter(Boolean).length / 2
+    }
 
     inputManager.setControlProfile(CONTROL_PROFILES.vibePlay)
     this.cleanupInput = inputManager.onInput((action) => this.handleInput(action))
@@ -97,39 +116,47 @@ export class VibeMatchScene extends Phaser.Scene {
     this.cameras.main.fadeIn(240)
   }
 
+  /** Keeps the cards and the pairs found when the device is turned. */
+  carryOver(): unknown {
+    if (this.finished || this.pairsFound === CARDS / 2) return null
+    return { deck: this.cards.map((card) => card.emoji), matched: this.cards.map((card) => card.matched), moves: this.moves, elapsed: this.elapsed }
+  }
+
   private createStats(width: number) {
+    const dy = stage(this).portrait ? 108 : 0
+    const gap = stage(this).portrait ? 215 : 200
     const chip = (x: number, color: number) => {
       const g = this.add.graphics()
       g.fillStyle(0x2B2350, 0.18)
-      g.fillRoundedRect(x - 85, 122, 170, 44, 22)
+      g.fillRoundedRect(x - 85, 122 + dy, 170, 44, 22)
       g.fillStyle(color, 1)
-      g.fillRoundedRect(x - 85, 116, 170, 44, 22)
-      return this.add.text(x, 138, '', textStyle(20, '#FFFFFF')).setOrigin(0.5)
+      g.fillRoundedRect(x - 85, 116 + dy, 170, 44, 22)
+      return this.add.text(x, 138 + dy, '', textStyle(20, '#FFFFFF')).setOrigin(0.5)
     }
-    this.pairsText = chip(width / 2 - 200, 0xFF4F9A)
+    this.pairsText = chip(width / 2 - gap, 0xFF4F9A)
     this.movesText = chip(width / 2, 0x8B5CF6)
-    this.timeText = chip(width / 2 + 200, 0x14B8A6)
+    this.timeText = chip(width / 2 + gap, 0x14B8A6)
   }
 
   private refreshStats() {
-    this.pairsText.setText(`💖 Pairs ${this.pairsFound}/${(COLUMNS * ROWS) / 2}`)
+    this.pairsText.setText(`💖 Pairs ${this.pairsFound}/${CARDS / 2}`)
     this.movesText.setText(`👆 Moves ${this.moves}`)
     this.timeText.setText(`⏱ ${this.elapsed}s`)
   }
 
-  private createBoard(width: number) {
-    const picks = Phaser.Utils.Array.Shuffle([...EMOJIS]).slice(0, (COLUMNS * ROWS) / 2)
-    const deck = Phaser.Utils.Array.Shuffle([...picks, ...picks])
-    const gap = 26
-    const boardW = COLUMNS * CARD_W + (COLUMNS - 1) * gap
-    const startX = width / 2 - boardW / 2 + CARD_W / 2
-    const startY = 270
+  private createBoard(width: number, savedDeck?: string[]) {
+    const picks = Phaser.Utils.Array.Shuffle([...EMOJIS]).slice(0, CARDS / 2)
+    const deck = savedDeck ?? Phaser.Utils.Array.Shuffle([...picks, ...picks])
+    const stepX = (CARD_W + 26) * this.size
+    const stepY = (CARD_H + 22) * this.size
+    const startX = width / 2 - ((this.columns - 1) * stepX) / 2
+    const startY = stage(this).portrait ? 420 : 270
 
     deck.forEach((emoji, index) => {
-      const col = index % COLUMNS
-      const row = Math.floor(index / COLUMNS)
-      const x = startX + col * (CARD_W + gap)
-      const y = startY + row * (CARD_H + 22)
+      const col = index % this.columns
+      const row = Math.floor(index / this.columns)
+      const x = startX + col * stepX
+      const y = startY + row * stepY
       this.cards.push(this.createCard(x, y, emoji, index))
     })
   }
@@ -181,12 +208,12 @@ export class VibeMatchScene extends Phaser.Scene {
       this.updateCursor()
       this.flip(card)
     })
-    hit.on('pointerover', () => { if (!card.faceUp && !this.busy) this.tweens.add({ targets: container, scale: 1.05, duration: 120 }) })
-    hit.on('pointerout', () => { if (!this.busy) this.tweens.add({ targets: container, scale: 1, duration: 120 }) })
+    hit.on('pointerover', () => { if (!card.faceUp && !this.busy) this.tweens.add({ targets: container, scale: this.size * 1.05, duration: 120 }) })
+    hit.on('pointerout', () => { if (!this.busy) this.tweens.add({ targets: container, scale: this.size, duration: 120 }) })
 
     // Cards drop in one after another.
     container.setScale(0)
-    this.tweens.add({ targets: container, scale: 1, delay: index * 45, duration: 320, ease: 'Back.easeOut' })
+    this.tweens.add({ targets: container, scale: this.size, delay: index * 45, duration: 320, ease: 'Back.easeOut' })
     return card
   }
 
@@ -200,16 +227,16 @@ export class VibeMatchScene extends Phaser.Scene {
       this.leave()
       return
     }
-    const col = this.cursor % COLUMNS
-    const row = Math.floor(this.cursor / COLUMNS)
+    const col = this.cursor % this.columns
+    const row = Math.floor(this.cursor / this.columns)
     if (action === GameAction.CONFIRM || action === GameAction.OPTION_1) {
       this.flip(this.cards[this.cursor])
       return
     }
-    if (action === GameAction.LEFT) this.cursor = row * COLUMNS + Phaser.Math.Wrap(col - 1, 0, COLUMNS)
-    else if (action === GameAction.RIGHT) this.cursor = row * COLUMNS + Phaser.Math.Wrap(col + 1, 0, COLUMNS)
-    else if (action === GameAction.UP) this.cursor = Phaser.Math.Wrap(row - 1, 0, ROWS) * COLUMNS + col
-    else if (action === GameAction.DOWN) this.cursor = Phaser.Math.Wrap(row + 1, 0, ROWS) * COLUMNS + col
+    if (action === GameAction.LEFT) this.cursor = row * this.columns + Phaser.Math.Wrap(col - 1, 0, this.columns)
+    else if (action === GameAction.RIGHT) this.cursor = row * this.columns + Phaser.Math.Wrap(col + 1, 0, this.columns)
+    else if (action === GameAction.UP) this.cursor = Phaser.Math.Wrap(row - 1, 0, this.rows) * this.columns + col
+    else if (action === GameAction.DOWN) this.cursor = Phaser.Math.Wrap(row + 1, 0, this.rows) * this.columns + col
     else return
     audioManager.playEffect('move')
     this.updateCursor()
@@ -244,7 +271,7 @@ export class VibeMatchScene extends Phaser.Scene {
       onComplete: () => {
         card.back.setVisible(!faceUp)
         card.face.setVisible(faceUp)
-        this.tweens.add({ targets: card.container, scaleX: 1, scaleY: 1, duration: 130, ease: 'Back.easeOut' })
+        this.tweens.add({ targets: card.container, scaleX: this.size, scaleY: this.size, duration: 130, ease: 'Back.easeOut' })
       },
     })
   }
@@ -258,12 +285,12 @@ export class VibeMatchScene extends Phaser.Scene {
       this.refreshStats()
       audioManager.playEffect('collect')
       for (const card of [a, b]) {
-        this.tweens.add({ targets: card.container, scale: 1.15, duration: 160, yoyo: true, ease: 'Sine.easeOut' })
+        this.tweens.add({ targets: card.container, scale: this.size * 1.15, duration: 160, yoyo: true, ease: 'Sine.easeOut' })
         confetti(this, card.container.x, card.container.y, 12)
       }
       popHype(this, (a.container.x + b.container.x) / 2, Math.min(a.container.y, b.container.y) - 40, Phaser.Utils.Array.GetRandom(HYPE), '#FACC15')
       this.busy = false
-      if (this.pairsFound === (COLUMNS * ROWS) / 2) this.time.delayedCall(500, () => this.finish())
+      if (this.pairsFound === CARDS / 2) this.time.delayedCall(500, () => this.finish())
       return
     }
 
@@ -271,7 +298,7 @@ export class VibeMatchScene extends Phaser.Scene {
     for (const card of [a, b]) {
       this.tweens.add({ targets: card.container, x: card.container.x + 8, duration: 50, yoyo: true, repeat: 2 })
     }
-    popHype(this, this.scale.width / 2, 200, Phaser.Utils.Array.GetRandom(NOPE), '#FFFFFF', 28)
+    popHype(this, stage(this).width / 2, stage(this).portrait ? 310 : 200, Phaser.Utils.Array.GetRandom(NOPE), '#FFFFFF', 28)
     this.time.delayedCall(420, () => {
       a.faceUp = false
       b.faceUp = false
@@ -284,19 +311,19 @@ export class VibeMatchScene extends Phaser.Scene {
   private finish() {
     this.finished = true
     audioManager.playEffect('success')
-    const perfectMoves = (COLUMNS * ROWS) / 2
+    const perfectMoves = CARDS / 2
     const stars = this.moves <= perfectMoves + 4 ? 3 : this.moves <= perfectMoves + 8 ? 2 : 1
     useGameStore.getState().addStars(stars)
     audioManager.speak(stars === 3 ? 'Slay! You are a memory superstar!' : 'Great vibes! You found them all!')
     inputManager.setControlProfile(CONTROL_PROFILES.vibeResult)
 
-    const { width, height } = this.scale
+    const { width, height } = stage(this)
     for (let i = 0; i < 5; i++) {
-      this.time.delayedCall(i * 160, () => confetti(this, Phaser.Math.Between(200, width - 200), Phaser.Math.Between(150, 400), 22))
+      this.time.delayedCall(i * 160, () => confetti(this, Phaser.Math.Between(150, width - 150), height / 2 + Phaser.Math.Between(-210, 40), 22))
     }
 
     const layer = this.add.container(width / 2, height / 2).setDepth(80)
-    const dim = this.add.rectangle(0, 0, width, height, 0x2B2350, 0.45)
+    const dim = this.add.rectangle(0, 0, COVER, COVER, 0x2B2350, 0.45)
     const panel = this.add.graphics()
     panel.fillStyle(0x2B2350, 0.25)
     panel.fillRoundedRect(-280, -170, 560, 350, 36)

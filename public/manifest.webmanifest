@@ -1,0 +1,17 @@
+{
+  "name": "LilGoat - Learning Islands",
+  "short_name": "LilGoat",
+  "description": "Offline learning adventures and gentle games for children aged 3 to 6.",
+  "lang": "en-US",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#12082B",
+  "theme_color": "#12082B",
+  "categories": ["education", "games", "kids"],
+  "icons": [
+    { "src": "./app-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./app-icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

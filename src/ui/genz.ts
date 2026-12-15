@@ -3,6 +3,7 @@ import { audioManager } from '../audio/AudioManager'
 import { useGameStore } from '../store/gameStore'
 import { AVATARS, getAvatar, getStreak, levelFromStars, registerVisit, setAvatar } from './profile'
 import { confetti, FONT } from './theme'
+import { COVER, onStage, stage } from './stage'
 
 // Gen Z design kit: dark aurora backgrounds, neon glass cards, an app-style top bar
 // (avatar · level · streak · stars) and a floating bottom tab bar.
@@ -37,31 +38,76 @@ export function plainText(size: number, color = '#FFFFFF', bold = true): Phaser.
   return { fontFamily: FONT, fontSize: `${size}px`, fontStyle: bold ? '800' : '500', color }
 }
 
+// ---------- Baked textures ----------
+
+// Soft glows are many see-through layers, which is slow to redraw on every frame.
+// They are painted once in white, shared by every screen, and tinted where they are used.
+
+/** Paints a texture the first time it is asked for and returns its key. */
+function bakeTexture(scene: Phaser.Scene, key: string, width: number, height: number, paint: (context: CanvasRenderingContext2D) => void) {
+  if (scene.textures.exists(key)) return key
+  const texture = scene.textures.createCanvas(key, Math.ceil(width), Math.ceil(height))
+  if (!texture) return key
+  paint(texture.getContext())
+  texture.refresh()
+  return key
+}
+
+function softGlowTexture(scene: Phaser.Scene) {
+  const radius = 300
+  return bakeTexture(scene, 'soft-glow', radius * 2, radius * 2, (context) => {
+    const gradient = context.createRadialGradient(radius, radius, 0, radius, radius, radius)
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 0.36)')
+    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
+    context.fillStyle = gradient
+    context.fillRect(0, 0, radius * 2, radius * 2)
+  })
+}
+
+/** A soft outline around a card: stacked strokes, each one wider and `spread` pixels further out. */
+function cardGlowTexture(scene: Phaser.Scene, w: number, h: number, radius: number, layers = 4, spread = 2, strokeWidth = 5) {
+  const margin = 20
+  return bakeTexture(scene, `card-glow-${w}x${h}-${radius}-${layers}`, w + margin * 2, h + margin * 2, (context) => {
+    context.strokeStyle = 'rgba(255, 255, 255, 0.16)'
+    for (let i = 1; i <= layers; i++) {
+      const left = margin - i * spread
+      const right = margin + w + i * spread
+      const bottom = margin + h + i * spread
+      context.lineWidth = i * strokeWidth
+      context.beginPath()
+      context.moveTo(margin + w / 2, left)
+      context.arcTo(right, left, right, margin + h / 2, radius + i * spread)
+      context.arcTo(right, bottom, margin + w / 2, bottom, radius + i * spread)
+      context.arcTo(left, bottom, left, margin + h / 2, radius + i * spread)
+      context.arcTo(left, left, margin + w / 2, left, radius + i * spread)
+      context.closePath()
+      context.stroke()
+    }
+  })
+}
+
 // ---------- Background ----------
 
 /** Deep purple night with drifting neon aurora blobs, twinkles and a glowing grid floor. */
 export function drawAurora(scene: Phaser.Scene, accents: number[] = [NEON.pink, NEON.violet, NEON.cyan]) {
-  const { width, height } = scene.scale
+  const { left, top, right, bottom, fullWidth, fullHeight } = stage(scene)
   const base = scene.add.graphics().setDepth(-50)
-  base.fillGradientStyle(NEON.night, NEON.night, NEON.plum, 0x3A0B4F, 1)
-  base.fillRect(0, 0, width, height)
+  onStage(scene, (area) => {
+    base.clear()
+    base.fillGradientStyle(NEON.night, NEON.night, NEON.plum, 0x3A0B4F, 1)
+    base.fillRect(area.left, area.top, area.fullWidth, area.fullHeight)
+  })
 
+  const glowTexture = softGlowTexture(scene)
   const spots = [
-    { x: width * 0.15, y: height * 0.25 },
-    { x: width * 0.85, y: height * 0.3 },
-    { x: width * 0.5, y: height * 0.85 },
-    { x: width * 0.7, y: height * 0.05 },
+    { x: left + fullWidth * 0.15, y: top + fullHeight * 0.25 },
+    { x: left + fullWidth * 0.85, y: top + fullHeight * 0.3 },
+    { x: left + fullWidth * 0.5, y: top + fullHeight * 0.85 },
+    { x: left + fullWidth * 0.7, y: top + fullHeight * 0.05 },
   ]
   spots.forEach((spot, i) => {
     const color = accents[i % accents.length]
-    const blob = scene.add.container(spot.x, spot.y).setDepth(-48)
-    const g = scene.add.graphics()
-    for (let r = 300; r > 20; r -= 24) {
-      g.fillStyle(color, 0.035)
-      g.fillCircle(0, 0, r)
-    }
-    blob.add(g)
-    blob.setBlendMode(Phaser.BlendModes.ADD)
+    const blob = scene.add.image(spot.x, spot.y, glowTexture).setTint(color).setDepth(-48).setBlendMode(Phaser.BlendModes.ADD)
     scene.tweens.add({
       targets: blob,
       x: spot.x + Phaser.Math.Between(-140, 140),
@@ -76,23 +122,25 @@ export function drawAurora(scene: Phaser.Scene, accents: number[] = [NEON.pink, 
 
   // Retro grid floor.
   const grid = scene.add.graphics().setDepth(-47)
-  const horizon = height * 0.7
+  const horizon = top + fullHeight * 0.7
+  const middle = left + fullWidth / 2
+  const lines = Math.ceil(fullWidth / 110)
   grid.lineStyle(1, NEON.pink, 0.16)
-  for (let i = -12; i <= 12; i++) grid.lineBetween(width / 2 + i * 18, horizon, width / 2 + i * 150, height)
+  for (let i = -lines; i <= lines; i++) grid.lineBetween(middle + i * 18, horizon, middle + i * 150, bottom)
   for (let k = 0; k < 7; k++) {
-    const y = horizon + (height - horizon) * Math.pow(k / 6, 1.8)
-    grid.lineBetween(0, y, width, y)
+    const y = horizon + (bottom - horizon) * Math.pow(k / 6, 1.8)
+    grid.lineBetween(left, y, right, y)
   }
 
   for (let i = 0; i < 46; i++) {
-    const dot = scene.add.circle(Phaser.Math.Between(0, width), Phaser.Math.Between(0, height * 0.75), Phaser.Math.FloatBetween(1, 2.4), 0xFFFFFF, 0.7).setDepth(-46)
+    const dot = scene.add.image(Phaser.Math.Between(left, right), Phaser.Math.Between(top, top + fullHeight * 0.75), 'particle').setScale(Phaser.Math.FloatBetween(0.25, 0.6)).setAlpha(0.7).setDepth(-46)
     scene.tweens.add({ targets: dot, alpha: { from: 0.1, to: 0.9 }, duration: Phaser.Math.Between(900, 2400), delay: Phaser.Math.Between(0, 2000), yoyo: true, repeat: -1 })
   }
   // Floating sticker emojis.
-  ;['✨', '💫', '🫧', '⭐', '🪐'].forEach((emoji, i) => {
-    const t = scene.add.text(Phaser.Math.Between(40, width - 40), height + 30, emoji, { fontSize: `${Phaser.Math.Between(22, 34)}px`, fontFamily: 'sans-serif' })
+  ;['✨', '💫', '🌟', '⭐', '🪐'].forEach((emoji, i) => {
+    const t = scene.add.text(Phaser.Math.Between(left + 40, right - 40), bottom + 30, emoji, { fontSize: `${Phaser.Math.Between(22, 34)}px`, fontFamily: 'sans-serif' })
       .setOrigin(0.5).setAlpha(0.55).setDepth(-45)
-    scene.tweens.add({ targets: t, y: -40, x: t.x + Phaser.Math.Between(-80, 80), angle: 40, duration: Phaser.Math.Between(14000, 20000), delay: i * 2600, repeat: -1 })
+    scene.tweens.add({ targets: t, y: top - 40, x: t.x + Phaser.Math.Between(-80, 80), angle: 40, duration: Phaser.Math.Between(14000, 20000), delay: i * 2600, repeat: -1 })
   })
 }
 
@@ -107,12 +155,8 @@ export interface GlassCard {
 export function createGlassCard(scene: Phaser.Scene, x: number, y: number, w: number, h: number, accent: number, onPress: () => void, radius = 24): GlassCard {
   const container = scene.add.container(x, y)
 
-  const glow = scene.add.graphics()
-  for (let i = 1; i <= 4; i++) {
-    glow.lineStyle(i * 5, accent, 0.16)
-    glow.strokeRoundedRect(-w / 2 - i * 2, -h / 2 - i * 2, w + i * 4, h + i * 4, radius + i * 2)
-  }
-  glow.setAlpha(0).setBlendMode(Phaser.BlendModes.ADD)
+  const glow = scene.add.image(0, 0, cardGlowTexture(scene, w, h, radius))
+    .setTint(accent).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD)
 
   const body = scene.add.graphics()
   body.fillStyle(0x000000, 0.25)
@@ -135,9 +179,11 @@ export function createGlassCard(scene: Phaser.Scene, x: number, y: number, w: nu
   const maskShape = scene.make.graphics({}, false)
   maskShape.fillStyle(0xFFFFFF)
   maskShape.fillRoundedRect(x - w / 2, y - h / 2, w, h, radius)
-  const shimmer = scene.add.rectangle(-w, 0, 46, h * 2.2, 0xFFFFFF, 0.13).setAngle(22)
+  const shimmer = scene.add.rectangle(-w, 0, 46, h * 2.2, 0xFFFFFF, 0.13).setAngle(22).setVisible(false)
   shimmer.setMask(maskShape.createGeometryMask())
-  scene.tweens.add({ targets: shimmer, x: w, duration: 1100, delay: Phaser.Math.Between(400, 3500), repeat: -1, repeatDelay: Phaser.Math.Between(3000, 6000), ease: 'Sine.easeInOut' })
+  // The mask costs a little on every frame, so the shimmer is only switched on while it crosses the card.
+  const reach = Math.min(w * 0.98, w / 2 + h * 0.2 + 26)
+  scene.tweens.add({ targets: shimmer, x: w, onUpdate: () => shimmer.setVisible(Math.abs(shimmer.x) < reach), duration: 1100, delay: Phaser.Math.Between(400, 3500), repeat: -1, repeatDelay: Phaser.Math.Between(3000, 6000), ease: 'Sine.easeInOut' })
 
   const hit = scene.add.rectangle(0, 0, w, h, 0xFFFFFF, 0.001).setInteractive({ useHandCursor: true })
   container.add([glow, body, shimmer, hit])
@@ -238,8 +284,8 @@ function glassPanel(g: Phaser.GameObjects.Graphics, x: number, y: number, w: num
 
 /** App-style top bar: avatar + level/XP on the left, streak, stars and sound on the right. */
 export function createHud(scene: Phaser.Scene) {
-  const { width } = scene.scale
-  const layer = scene.add.container(0, 0).setDepth(60)
+  const { width, top } = stage(scene)
+  const layer = scene.add.container(0, top).setDepth(60)
 
   // Profile chip.
   const pg = scene.add.graphics()
@@ -313,9 +359,10 @@ export function createHud(scene: Phaser.Scene) {
 
 // ---------- Bottom tab bar ----------
 
-export type TabKey = 'home' | 'play' | 'learn' | 'friends'
+export type TabKey = 'home' | 'tiny' | 'play' | 'learn' | 'friends'
 const TABS: Array<{ key: TabKey; emoji: string; label: string; scene: string; color: number }> = [
   { key: 'home', emoji: '🏝️', label: 'Home', scene: 'AdventureMapScene', color: NEON.cyan },
+  { key: 'tiny', emoji: '🧸', label: 'Tiny', scene: 'TinyHubScene', color: NEON.yellow },
   { key: 'play', emoji: '🎮', label: 'Play', scene: 'RelaxationHubScene', color: NEON.pink },
   { key: 'learn', emoji: '📚', label: 'Learn', scene: 'LearningHubScene', color: NEON.orange },
   { key: 'friends', emoji: '🐾', label: 'Friends', scene: 'CompanionScene', color: NEON.lime },
@@ -323,11 +370,12 @@ const TABS: Array<{ key: TabKey; emoji: string; label: string; scene: string; co
 
 /** Floating glass tab bar. `beforeLeave` lets a scene release its bindings before switching. */
 export function createTabBar(scene: Phaser.Scene, active: TabKey, beforeLeave?: () => void) {
-  const { width, height } = scene.scale
+  const { width, bottom, portrait } = stage(scene)
   const tabW = 128
   const barW = tabW * TABS.length + 16
-  const y = height - 50
-  const layer = scene.add.container(width / 2, y).setDepth(60)
+  // Upright phones are held by the bottom edge, so the bar is larger there.
+  const size = portrait ? 1.06 : 1
+  const layer = scene.add.container(width / 2, bottom - 50 * size).setDepth(60).setScale(size)
   const g = scene.add.graphics()
   glassPanel(g, -barW / 2, -34, barW, 68, 34, NEON.violet)
   layer.add(g)
@@ -346,7 +394,7 @@ export function createTabBar(scene: Phaser.Scene, active: TabKey, beforeLeave?: 
       layer.add(pill)
     }
     const emoji = scene.add.text(isActive ? x - 38 : x, isActive ? 1 : -6, tab.emoji, { fontSize: '26px', fontFamily: 'sans-serif' }).setOrigin(0.5)
-    const label = scene.add.text(isActive ? x - 20 : x, isActive ? 1 : 20, tab.label, plainText(isActive ? 18 : 13, isActive ? '#1A0B3A' : '#C9B8FF')).setOrigin(isActive ? 0 : 0.5, 0.5)
+    const label = scene.add.text(isActive ? x - 20 : x, isActive ? 1 : 20, tab.label, plainText(isActive ? 18 : portrait ? 16 : 13, isActive ? '#1A0B3A' : '#C9B8FF')).setOrigin(isActive ? 0 : 0.5, 0.5)
     const hit = scene.add.rectangle(x, 0, tabW, 64, 0xFFFFFF, 0.001).setInteractive({ useHandCursor: true })
     layer.add([emoji, label, hit])
     if (isActive) scene.tweens.add({ targets: emoji, angle: { from: -10, to: 10 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
@@ -366,28 +414,27 @@ export function createTabBar(scene: Phaser.Scene, active: TabKey, beforeLeave?: 
 
 /** Neon page title on the left with a subtitle beneath. */
 export function addPageTitle(scene: Phaser.Scene, title: string, subtitle: string, glow = NEON.pink) {
-  scene.add.text(44, 118, title, neonText(44, '#FFFFFF', glow)).setOrigin(0, 0.5)
-  scene.add.text(46, 156, subtitle, plainText(18, '#C9B8FF', false)).setOrigin(0, 0.5)
+  const { top, portrait } = stage(scene)
+  const y = portrait ? top + 118 : 118
+  scene.add.text(portrait ? 30 : 44, y, title, neonText(44, '#FFFFFF', glow)).setOrigin(0, 0.5)
+  scene.add.text(portrait ? 32 : 46, y + 38, subtitle, plainText(18, '#C9B8FF', false)).setOrigin(0, 0.5)
 }
 
 // ---------- Modals ----------
 
 function openModal(scene: Phaser.Scene, w: number, h: number, accent: number) {
-  const { width, height } = scene.scale
+  const { width, height } = stage(scene)
   const layer = scene.add.container(width / 2, height / 2).setDepth(90)
-  const dim = scene.add.rectangle(0, 0, width, height, 0x0A0418, 0.7).setInteractive()
+  const dim = scene.add.rectangle(0, 0, COVER, COVER, 0x0A0418, 0.7).setInteractive()
+  const glow = scene.add.image(0, 0, cardGlowTexture(scene, w, h, 34, 3, 3, 6)).setTint(accent)
   const g = scene.add.graphics()
-  for (let i = 1; i <= 3; i++) {
-    g.lineStyle(i * 6, accent, 0.15)
-    g.strokeRoundedRect(-w / 2 - i * 3, -h / 2 - i * 3, w + i * 6, h + i * 6, 34 + i * 3)
-  }
   g.fillStyle(0x1A0B3A, 0.96)
   g.fillRoundedRect(-w / 2, -h / 2, w, h, 34)
   g.fillStyle(accent, 0.14)
   g.fillRoundedRect(-w / 2, -h / 2, w, h, 34)
   g.lineStyle(3, accent, 1)
   g.strokeRoundedRect(-w / 2, -h / 2, w, h, 34)
-  layer.add([dim, g])
+  layer.add([dim, glow, g])
   layer.setScale(0.7).setAlpha(0)
   scene.tweens.add({ targets: layer, scale: 1, alpha: 1, duration: 260, ease: 'Back.easeOut' })
   const close = () => scene.tweens.add({ targets: layer, scale: 0.8, alpha: 0, duration: 160, onComplete: () => layer.destroy() })
@@ -414,7 +461,7 @@ export function openAvatarPicker(scene: Phaser.Scene, onPicked: () => void) {
     hit.on('pointerdown', () => {
       setAvatar(i)
       audioManager.playEffect('success')
-      confetti(scene, scene.scale.width / 2 + x, scene.scale.height / 2 + y, 14)
+      confetti(scene, stage(scene).width / 2 + x, stage(scene).height / 2 + y, 14)
       onPicked()
       close()
     })
@@ -443,7 +490,7 @@ export function maybeShowDailyStreak(scene: Phaser.Scene, onDone?: () => void): 
   }
   const btn = createNeonButton(scene, 0, 128, "Let's gooo 🚀", NEON.hotPink, claim, 230, 54)
   layer.add([fire, title, sub, btn.container])
-  scene.time.delayedCall(250, () => confetti(scene, scene.scale.width / 2, scene.scale.height / 2 - 120, 26))
+  scene.time.delayedCall(250, () => confetti(scene, stage(scene).width / 2, stage(scene).height / 2 - 120, 26))
   audioManager.playEffect('success')
   return claim
 }

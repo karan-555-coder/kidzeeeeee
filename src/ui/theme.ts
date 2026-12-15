@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { onStage, stage } from './stage'
 
 // Shared look-and-feel for every screen: one rounded, playful font,
 // a bright candy palette, dreamy gradient skies and bouncy rounded cards.
@@ -49,10 +50,13 @@ export const SKIES: Record<'dream' | 'sunny' | 'candy' | 'neon' | 'mint', SkyThe
 
 /** Gradient sky, softly floating bubbles, twinkles and rolling hills. */
 export function drawSky(scene: Phaser.Scene, theme: SkyTheme, options: { hills?: boolean; sparkles?: boolean } = {}) {
-  const { width, height } = scene.scale
+  const { left, top, right, bottom, fullWidth, fullHeight } = stage(scene)
   const sky = scene.add.graphics().setDepth(-20)
-  sky.fillGradientStyle(theme.top, theme.top, theme.bottom, theme.bottom, 1)
-  sky.fillRect(0, 0, width, height)
+  onStage(scene, (area) => {
+    sky.clear()
+    sky.fillGradientStyle(theme.top, theme.top, theme.bottom, theme.bottom, 1)
+    sky.fillRect(area.left, area.top, area.fullWidth, area.fullHeight)
+  })
 
   // Big soft bubbles drifting slowly up and down.
   const spots = [
@@ -60,7 +64,7 @@ export function drawSky(scene: Phaser.Scene, theme: SkyTheme, options: { hills?:
     { x: 0.2, y: 0.78, r: 60 }, { x: 0.5, y: 0.12, r: 46 }, { x: 0.36, y: 0.36, r: 28 },
   ]
   spots.forEach((spot, index) => {
-    const blob = scene.add.circle(width * spot.x, height * spot.y, spot.r, theme.blobs[index % theme.blobs.length], 0.35)
+    const blob = scene.add.circle(left + fullWidth * spot.x, top + fullHeight * spot.y, spot.r, theme.blobs[index % theme.blobs.length], 0.35)
       .setDepth(-19)
     scene.tweens.add({
       targets: blob,
@@ -75,7 +79,7 @@ export function drawSky(scene: Phaser.Scene, theme: SkyTheme, options: { hills?:
 
   if (options.sparkles !== false) {
     for (let i = 0; i < 14; i++) {
-      const star = scene.add.text(Phaser.Math.Between(20, width - 20), Phaser.Math.Between(20, height - 140),
+      const star = scene.add.text(Phaser.Math.Between(left + 20, right - 20), Phaser.Math.Between(top + 20, bottom - 140),
         Phaser.Utils.Array.GetRandom(['✦', '✧', '⋆']),
         { fontSize: `${Phaser.Math.Between(12, 24)}px`, color: '#FFFFFF', fontFamily: FONT })
         .setOrigin(0.5).setAlpha(0.2).setDepth(-18)
@@ -93,9 +97,9 @@ export function drawSky(scene: Phaser.Scene, theme: SkyTheme, options: { hills?:
   if (options.hills !== false && theme.hills) {
     const hills = scene.add.graphics().setDepth(-17)
     hills.fillStyle(theme.hills[0], 1)
-    hills.fillEllipse(width * 0.22, height + 70, width * 0.8, 260)
+    hills.fillEllipse(left + fullWidth * 0.22, bottom + 70, fullWidth * 0.8, 260)
     hills.fillStyle(theme.hills[1], 1)
-    hills.fillEllipse(width * 0.82, height + 95, width * 0.75, 260)
+    hills.fillEllipse(left + fullWidth * 0.82, bottom + 95, fullWidth * 0.75, 260)
   }
 }
 

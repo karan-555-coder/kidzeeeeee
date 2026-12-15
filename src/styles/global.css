@@ -11,6 +11,14 @@
   --color-kids-bg: #FFF8E1;
 }
 
+/* Capacitor sets --safe-area-inset-* on Android, where env() can wrongly report 0. iOS and browsers use env(). */
+:root {
+  --inset-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --inset-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --inset-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --inset-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -30,10 +38,20 @@ html, body, #root {
 }
 
 #root {
-  padding-top: env(safe-area-inset-top);
-  padding-right: env(safe-area-inset-right);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
+  padding-top: var(--inset-top);
+  padding-right: var(--inset-right);
+  padding-bottom: var(--inset-bottom);
+  padding-left: var(--inset-left);
+}
+
+/* Shown from index.html until the game has downloaded. */
+.app-loading {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: #FFFFFF;
+  font-size: 22px;
+  font-weight: 700;
 }
 
 #game-container {
@@ -68,7 +86,7 @@ canvas {
 .control-guide {
   position: absolute;
   left: 50%;
-  bottom: max(10px, env(safe-area-inset-bottom));
+  bottom: max(10px, var(--inset-bottom));
   display: flex;
   gap: 18px;
   transform: translateX(-50%);
@@ -98,16 +116,16 @@ canvas {
 .virtual-direction-zone,
 .virtual-action-zone {
   position: absolute;
-  bottom: max(22px, env(safe-area-inset-bottom));
+  bottom: max(22px, var(--inset-bottom));
   pointer-events: none;
 }
 
 .virtual-direction-zone {
-  left: max(22px, env(safe-area-inset-left));
+  left: max(22px, var(--inset-left));
 }
 
 .virtual-action-zone {
-  right: max(24px, env(safe-area-inset-right));
+  right: max(24px, var(--inset-right));
   display: flex;
   align-items: flex-end;
   gap: 14px;
@@ -211,7 +229,7 @@ canvas {
 
 @media (pointer: coarse), (any-pointer: coarse) {
   .control-guide {
-    top: max(96px, env(safe-area-inset-top));
+    top: max(96px, var(--inset-top));
     bottom: auto;
     max-width: 62%;
     white-space: normal;
@@ -221,28 +239,52 @@ canvas {
 }
 
 @media (orientation: portrait) {
-  #game-container > canvas {
-    margin-top: max(16px, env(safe-area-inset-top)) !important;
-  }
-
   .control-guide {
-    top: calc(50% + min(31vw, 180px));
-    bottom: auto;
-    width: min(92%, 520px);
-    max-width: none;
+    width: max-content;
+    max-width: 92%;
+    white-space: normal;
     justify-content: center;
     flex-wrap: wrap;
   }
 
+  /* Most games are tapped or dragged directly. Only these need the joystick, arrows or buttons below them. */
+  .virtual-controls:not([data-profile="flight-play"]):not([data-profile="blocks-play"]):not([data-profile="race-play"]) :is(.virtual-direction-zone, .virtual-action-zone) {
+    display: none;
+  }
+
   .virtual-direction-zone,
   .virtual-action-zone {
-    bottom: max(34px, env(safe-area-inset-bottom));
+    bottom: 18px;
+  }
+
+  .virtual-dpad,
+  .virtual-stick {
+    width: clamp(112px, min(36vw, 20vh), 210px);
+  }
+
+  .virtual-dpad {
+    height: clamp(112px, min(36vw, 20vh), 210px);
+  }
+
+  .virtual-dpad .virtual-button {
+    width: 38%;
+    height: 38%;
+  }
+
+  .virtual-dpad--horizontal {
+    width: clamp(140px, min(44vw, 25vh), 260px);
+    height: clamp(64px, min(20vw, 11.4vh), 118px);
+  }
+
+  .virtual-dpad--horizontal .virtual-button {
+    width: 45%;
+    height: 100%;
   }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
   .control-guide {
-    top: max(8px, env(safe-area-inset-top));
+    top: max(8px, var(--inset-top));
     bottom: auto;
     font-size: 10px;
   }
@@ -254,11 +296,41 @@ canvas {
 
 .virtual-controls--none .control-guide {
   top: auto;
-  bottom: max(8px, env(safe-area-inset-bottom));
+  bottom: max(8px, var(--inset-bottom));
   max-width: 94%;
   opacity: 0.82;
 }
 
 .virtual-controls--touch:not(.virtual-controls--none) .control-guide {
   display: none;
+}
+
+/* Phones and tablets have no keyboard, so the keyboard hint would only cover the game. */
+@media (hover: none) and (pointer: coarse) {
+  .virtual-controls .control-guide {
+    display: none;
+  }
+}
+
+/* Shown after the device is turned in the middle of a game that cannot move its progress to the new shape. */
+.rotate-hint {
+  position: absolute;
+  z-index: 21;
+  bottom: 18px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: 92%;
+  transform: translateX(-50%);
+  padding: 12px 22px;
+  border: 2px solid #FDE047;
+  border-radius: 999px;
+  background: rgba(26, 11, 58, 0.92);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  -webkit-tap-highlight-color: transparent;
 }

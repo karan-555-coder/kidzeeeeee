@@ -7,6 +7,7 @@ import { useGameStore } from '../store/gameStore'
 import { createTara, type Tara } from '../ui/mascot'
 import { createHud, createTabBar, maybeShowDailyStreak } from '../ui/genz'
 import { createPillButton, enableTapSparkles, FONT, shade, textStyle } from '../ui/theme'
+import { onStage, stage } from '../ui/stage'
 
 // The home screen is a living world: floating islands over a sparkling sea,
 // a rainbow, drifting clouds, a jumping dolphin – and Tara the star, who hops
@@ -24,15 +25,11 @@ interface IslandView {
   complete: boolean
 }
 
-const ISLAND_POSITIONS = [
-  { x: 250, y: 318 },
-  { x: 640, y: 286 },
-  { x: 1030, y: 318 },
-]
-const SEA_Y = 548
 
 export class AdventureMapScene extends Phaser.Scene {
   private islands: IslandView[] = []
+  private spots: Array<{ x: number; y: number }> = []
+  private seaY = 548
   private selectedIndex = 0
   private cleanupInput: (() => void) | null = null
   private unsubscribeStore: (() => void) | null = null
@@ -54,6 +51,7 @@ export class AdventureMapScene extends Phaser.Scene {
     this.syncAudio()
     enableTapSparkles(this)
 
+    this.arrange()
     this.createSky()
     this.createRainbow()
     this.createClouds()
@@ -64,7 +62,7 @@ export class AdventureMapScene extends Phaser.Scene {
     createHud(this)
     createTabBar(this, 'home', () => this.releaseBindings())
 
-    const first = ISLAND_POSITIONS[0]
+    const first = this.spots[0]
     this.tara = createTara(this, first.x, first.y - 200, 0.72)
 
     this.cleanupInput = inputManager.onInput((action) => {
@@ -107,22 +105,39 @@ export class AdventureMapScene extends Phaser.Scene {
       this.dismissPopup = maybeShowDailyStreak(this, () => { this.dismissPopup = null })
       if (!this.dismissPopup) this.tara.say('Hi there! Tap an island,\nthen tap "Let\'s go!"', 4200)
     })
-    audioManager.speak('Hi there! Welcome to Tara Trails. Pick an island to start exploring.')
+    audioManager.speak('Hi there! Welcome to Lil Goat. Pick an island to start exploring.')
   }
 
   update(time: number) {
     this.drawSea(time)
   }
 
+  /** Islands sit side by side on wide screens, and step down the screen on upright ones. */
+  private arrange() {
+    const { portrait, top, bottom } = stage(this)
+    if (!portrait) {
+      this.seaY = 548
+      this.spots = [{ x: 250, y: 318 }, { x: 640, y: 286 }, { x: 1030, y: 318 }]
+      return
+    }
+    this.seaY = bottom - 200
+    const first = top + 330
+    const step = (this.seaY - 205 - first) / 2
+    this.spots = [{ x: 190, y: first }, { x: 530, y: first + step }, { x: 190, y: first + step * 2 }]
+  }
+
   // ---------- Scenery ----------
 
   private createSky() {
-    const { width, height } = this.scale
+    const { left, top, right } = stage(this)
     const sky = this.add.graphics().setDepth(-30)
-    sky.fillGradientStyle(0x7CC6FF, 0x7CC6FF, 0xFFD9EC, 0xFFE9C7, 1)
-    sky.fillRect(0, 0, width, height)
+    onStage(this, (area) => {
+      sky.clear()
+      sky.fillGradientStyle(0x7CC6FF, 0x7CC6FF, 0xFFD9EC, 0xFFE9C7, 1)
+      sky.fillRect(area.left, area.top, area.fullWidth, area.fullHeight)
+    })
     for (let i = 0; i < 18; i++) {
-      const twinkle = this.add.text(Phaser.Math.Between(20, width - 20), Phaser.Math.Between(110, 470), Phaser.Utils.Array.GetRandom(['✦', '✧']), {
+      const twinkle = this.add.text(Phaser.Math.Between(left + 20, right - 20), Phaser.Math.Between(top + 110, this.seaY - 80), Phaser.Utils.Array.GetRandom(['✦', '✧']), {
         fontSize: `${Phaser.Math.Between(12, 22)}px`, color: '#FFFFFF', fontFamily: FONT,
       }).setOrigin(0.5).setDepth(-28).setAlpha(0.2)
       this.tweens.add({ targets: twinkle, alpha: { from: 0.15, to: 0.95 }, duration: Phaser.Math.Between(800, 2000), delay: Phaser.Math.Between(0, 1500), yoyo: true, repeat: -1 })
@@ -130,19 +145,20 @@ export class AdventureMapScene extends Phaser.Scene {
   }
 
   private createRainbow() {
+    const { width, portrait } = stage(this)
     const colors = [0xFF6B6B, 0xFFA94D, 0xFFE066, 0x8CE99A, 0x74C0FC, 0xB197FC]
     const rainbow = this.add.graphics().setDepth(-26).setAlpha(0.5)
     colors.forEach((color, index) => {
       rainbow.lineStyle(18, color, 1)
       rainbow.beginPath()
-      rainbow.arc(640, SEA_Y + 10, 430 - index * 18, Math.PI, Math.PI * 2)
+      rainbow.arc(width / 2, this.seaY + 10, (portrait ? 340 : 430) - index * 18, Math.PI, Math.PI * 2)
       rainbow.strokePath()
     })
     this.tweens.add({ targets: rainbow, alpha: { from: 0.38, to: 0.6 }, duration: 2400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
   }
 
   private createClouds() {
-    const { width } = this.scale
+    const { left, top, right } = stage(this)
     const makeCloud = (x: number, y: number, scale: number) => {
       const cloud = this.add.container(x, y).setDepth(-24).setScale(scale)
       const g = this.add.graphics()
@@ -156,67 +172,68 @@ export class AdventureMapScene extends Phaser.Scene {
       const speed = Phaser.Math.Between(16, 30)
       this.tweens.add({
         targets: cloud,
-        x: width + 120,
-        duration: ((width + 120 - x) / speed) * 1000,
+        x: right + 120,
+        duration: ((right + 120 - x) / speed) * 1000,
         onComplete: () => {
-          cloud.x = -120
-          this.tweens.add({ targets: cloud, x: width + 120, duration: ((width + 240) / speed) * 1000, repeat: -1 })
+          cloud.x = left - 120
+          this.tweens.add({ targets: cloud, x: right + 120, duration: ((right - left + 240) / speed) * 1000, repeat: -1 })
         },
       })
     }
-    makeCloud(160, 150, 0.9)
-    makeCloud(520, 125, 0.7)
-    makeCloud(880, 165, 1)
-    makeCloud(1180, 120, 0.6)
+    const across = (share: number) => left + (right - left) * share
+    makeCloud(across(0.12), top + 150, 0.9)
+    makeCloud(across(0.4), top + 125, 0.7)
+    makeCloud(across(0.69), top + 165, 1)
+    makeCloud(across(0.92), top + 120, 0.6)
   }
 
   private drawSea(time: number) {
-    const { width, height } = this.scale
+    const { left, right, bottom } = stage(this)
     const g = this.sea
     g.clear()
     g.fillGradientStyle(0x4CC9F0, 0x4CC9F0, 0x3A86FF, 0x3A86FF, 1)
     g.beginPath()
-    g.moveTo(0, height)
-    for (let x = 0; x <= width; x += 16) g.lineTo(x, SEA_Y + Math.sin(x / 70 + time / 600) * 7)
-    g.lineTo(width, height)
+    g.moveTo(left, bottom)
+    for (let x = left; x < right + 16; x += 16) g.lineTo(x, this.seaY + Math.sin(x / 70 + time / 600) * 7)
+    g.lineTo(right, bottom)
     g.closePath()
     g.fillPath()
     // Foam line.
     g.lineStyle(5, 0xFFFFFF, 0.85)
     g.beginPath()
-    for (let x = 0; x <= width; x += 16) {
-      const y = SEA_Y + Math.sin(x / 70 + time / 600) * 7
-      if (x === 0) g.moveTo(x, y)
+    for (let x = left; x < right + 16; x += 16) {
+      const y = this.seaY + Math.sin(x / 70 + time / 600) * 7
+      if (x === left) g.moveTo(x, y)
       else g.lineTo(x, y)
     }
     g.strokePath()
     // A second, lighter wave.
     g.lineStyle(4, 0xFFFFFF, 0.35)
     g.beginPath()
-    for (let x = 0; x <= width; x += 16) {
-      const y = SEA_Y + 42 + Math.sin(x / 55 - time / 500) * 5
-      if (x === 0) g.moveTo(x, y)
+    for (let x = left; x < right + 16; x += 16) {
+      const y = this.seaY + 42 + Math.sin(x / 55 - time / 500) * 5
+      if (x === left) g.moveTo(x, y)
       else g.lineTo(x, y)
     }
     g.strokePath()
   }
 
   private createSeaLife() {
-    const { width } = this.scale
+    const { left, right } = stage(this)
     // Sailing boats.
-    const boat = this.add.text(-60, SEA_Y + 22, '⛵', { fontSize: '44px', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(-4)
-    this.tweens.add({ targets: boat, x: width + 60, duration: 26000, repeat: -1 })
-    this.tweens.add({ targets: boat, angle: { from: -6, to: 6 }, y: SEA_Y + 16, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
-    const duck = this.add.text(width + 40, SEA_Y + 70, '🦆', { fontSize: '34px', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(-4).setFlipX(true)
-    this.tweens.add({ targets: duck, x: -40, duration: 34000, repeat: -1 })
+    const boat = this.add.text(left - 60, this.seaY + 22, '⛵', { fontSize: '44px', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(-4)
+    this.tweens.add({ targets: boat, x: right + 60, duration: 26000, repeat: -1 })
+    this.tweens.add({ targets: boat, angle: { from: -6, to: 6 }, y: this.seaY + 16, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
+    const duck = this.add.text(right + 40, this.seaY + 70, '🦆', { fontSize: '34px', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(-4).setFlipX(true)
+    this.tweens.add({ targets: duck, x: left - 40, duration: 34000, repeat: -1 })
 
     // A dolphin leaps out of the water every few seconds.
     this.time.addEvent({
       delay: 5200,
       loop: true,
       callback: () => {
-        const startX = Phaser.Math.Between(120, width - 260)
-        const dolphin = this.add.text(startX, SEA_Y + 30, '🐬', { fontSize: '46px', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(-3)
+        const startX = Phaser.Math.Between(left + 40, right - 230)
+        const dolphin = this.add.text(startX, this.seaY + 30, '🐬', { fontSize: '46px', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(-3)
         const p = { t: 0 }
         this.tweens.add({
           targets: p,
@@ -224,15 +241,15 @@ export class AdventureMapScene extends Phaser.Scene {
           duration: 1300,
           onUpdate: () => {
             dolphin.x = startX + p.t * 170
-            dolphin.y = SEA_Y + 30 - Math.sin(Math.PI * p.t) * 120
+            dolphin.y = this.seaY + 30 - Math.sin(Math.PI * p.t) * 120
             dolphin.angle = Phaser.Math.Linear(-35, 40, p.t)
           },
           onComplete: () => {
-            this.splash(dolphin.x, SEA_Y + 6)
+            this.splash(dolphin.x, this.seaY + 6)
             dolphin.destroy()
           },
         })
-        this.splash(startX, SEA_Y + 6)
+        this.splash(startX, this.seaY + 6)
       },
     })
   }
@@ -255,13 +272,17 @@ export class AdventureMapScene extends Phaser.Scene {
   /** Dotted trails linking the islands. */
   private createTrails() {
     const g = this.add.graphics().setDepth(-8)
-    for (let i = 0; i < ISLAND_POSITIONS.length - 1; i++) {
-      const a = ISLAND_POSITIONS[i]
-      const b = ISLAND_POSITIONS[i + 1]
+    for (let i = 0; i < this.spots.length - 1; i++) {
+      const a = this.spots[i]
+      const b = this.spots[i + 1]
+      const side = Math.sign(b.x - a.x)
+      const { portrait } = stage(this)
       const curve = new Phaser.Curves.QuadraticBezier(
-        new Phaser.Math.Vector2(a.x + 110, a.y + 30),
-        new Phaser.Math.Vector2((a.x + b.x) / 2, Math.max(a.y, b.y) + 110),
-        new Phaser.Math.Vector2(b.x - 110, b.y + 30),
+        new Phaser.Math.Vector2(a.x + side * (portrait ? 140 : 110), a.y + (portrait ? 0 : 30)),
+        portrait
+          ? new Phaser.Math.Vector2(b.x, a.y)
+          : new Phaser.Math.Vector2((a.x + b.x) / 2, Math.max(a.y, b.y) + 110),
+        portrait ? new Phaser.Math.Vector2(b.x, b.y - 215) : new Phaser.Math.Vector2(b.x - 110, b.y + 30),
       )
       curve.getSpacedPoints(14).forEach((point, index) => {
         g.fillStyle(0xFFFFFF, index % 2 === 0 ? 0.95 : 0.6)
@@ -274,7 +295,7 @@ export class AdventureMapScene extends Phaser.Scene {
 
   private createIsland(module: GameModule, index: number): IslandView {
     const world = getWorld(module)
-    const { x, y } = ISLAND_POSITIONS[index]
+    const { x, y } = this.spots[index]
 
     const glow = this.add.circle(x, y - 30, 175, world.primaryColor, 0.22).setDepth(-7).setAlpha(0)
     this.tweens.add({ targets: glow, scale: { from: 0.92, to: 1.06 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })

@@ -5,7 +5,8 @@ import { comparisonGenerator, type ComparisonActivity, type ComparisonQuestion }
 import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
-import { createGameHud, showQuestCheckpoint, syncAudioSettings } from './GameHud'
+import { addHeaderBand, createGameHud, showQuestCheckpoint, syncAudioSettings } from './GameHud'
+import { stage } from '../ui/stage'
 
 export class ForestCompareScene extends Phaser.Scene {
   private question: ComparisonQuestion | null = null
@@ -34,35 +35,31 @@ export class ForestCompareScene extends Phaser.Scene {
       return
     }
 
-    const { width } = this.scale
+    const { width, portrait } = stage(this)
     this.level = node.level
     this.activity = node.activity as ComparisonActivity
     syncAudioSettings()
     this.cameras.main.setBackgroundColor('#EDF8FF')
     this.cameras.main.fadeIn(220)
 
-    this.add.rectangle(width / 2, 0, width, 92, 0xD7EFFF, 1).setOrigin(0.5, 0)
+    addHeaderBand(this, 0xD7EFFF, `Banyan Forest · ${node.title}`, '#2364A0')
     this.createBackButton()
-    this.add.text(width / 2, 26, `Banyan Forest · ${node.title}`, {
-      fontSize: '28px',
-      color: '#2364A0',
-      fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
-      fontStyle: 'bold',
-    }).setOrigin(0.5)
     createGameHud(this, '#9A6500')
 
-    this.promptText = this.add.text(width / 2, 150, '', {
-      fontSize: '42px',
+    this.promptText = this.add.text(width / 2, portrait ? 320 : 150, '', {
+      align: 'center',
+      wordWrap: { width: portrait ? 640 : 1200 },
+      fontSize: portrait ? '48px' : '42px',
       color: '#234D6E',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(0.5)
-    this.feedbackText = this.add.text(width / 2, 580, '', {
-      fontSize: '27px',
+    this.feedbackText = this.add.text(width / 2, portrait ? 960 : 580, '', {
+      fontSize: portrait ? '34px' : '27px',
       color: '#27745B',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       align: 'center',
-      wordWrap: { width: 820 },
+      wordWrap: { width: portrait ? 640 : 820 },
     }).setOrigin(0.5).setAlpha(0)
 
     this.cleanupInput = inputManager.onInput((action) => this.handleInput(action))
@@ -158,12 +155,12 @@ export class ForestCompareScene extends Phaser.Scene {
   }
 
   private createGroupChoices(question: ComparisonQuestion) {
-    const positions = [this.scale.width / 4, (this.scale.width * 3) / 4]
+    const positions = [stage(this).width / 4, (stage(this).width * 3) / 4]
     const colors = [0x4B9EE9, 0xE56B8B]
     this.answerValues = [question.left, question.right]
 
     this.answerValues.forEach((value, index) => {
-      const container = this.createChoiceButton(positions[index], 355, 280, 290, index, colors[index])
+      const container = this.createChoiceButton(positions[index], stage(this).portrait ? 650 : 355, 280, 290, index, colors[index])
       this.drawForestDots(container, value, colors[index])
       const label = this.add.text(0, 102, String(value), {
         fontSize: '48px',
@@ -178,10 +175,10 @@ export class ForestCompareScene extends Phaser.Scene {
 
   private createOrderChoices(question: ComparisonQuestion) {
     this.answerValues = question.orderValues ?? [question.left, question.right]
-    const spacing = 190
-    const startX = this.scale.width / 2 - ((this.answerValues.length - 1) * spacing) / 2
+    const spacing = stage(this).portrait ? 215 : 190
+    const startX = stage(this).width / 2 - ((this.answerValues.length - 1) * spacing) / 2
     this.answerValues.forEach((value, index) => {
-      const container = this.createChoiceButton(startX + index * spacing, 350, 150, 200, index, 0x4B9EE9)
+      const container = this.createChoiceButton(startX + index * spacing, stage(this).portrait ? 650 : 350, 150, 200, index, 0x4B9EE9)
       const rankText = this.add.text(0, -52, ['1st', '2nd', '3rd'][index] ?? '', {
         fontSize: '19px',
         color: '#547B94',
@@ -235,7 +232,7 @@ export class ForestCompareScene extends Phaser.Scene {
       const selected = buttonIndex === index
       const complete = this.completedOrderIndexes.has(buttonIndex)
       background.setStrokeStyle(4, complete ? 0x27745B : selected ? 0x2364A0 : 0x9AC4E5, complete ? 1 : selected ? 1 : 0.55)
-      button.setScale(complete ? 1 : selected ? 1.06 : 1)
+      button.setScale((complete ? 1 : selected ? 1.06 : 1) * (stage(this).portrait && this.question?.activity === 'order' ? 1.25 : stage(this).portrait ? 1.12 : 1))
       button.setAlpha(complete ? 0.7 : 1)
     })
   }

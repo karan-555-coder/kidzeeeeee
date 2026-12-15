@@ -3,6 +3,7 @@ import { audioManager } from '../audio/AudioManager'
 import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
+import { COVER, onStage, stage } from '../ui/stage'
 
 type FlightItemKind = 'power' | 'shield' | 'turbo' | 'magnet' | 'star'
 type FlightDifficulty = 'easy' | 'normal' | 'hard'
@@ -90,13 +91,13 @@ export class ThunderFlightScene extends Phaser.Scene {
     this.paused = false
     this.gameEnded = false
 
-    const { width, height } = this.scale
+    const { width, height } = stage(this)
     this.cameras.main.setBackgroundColor('#0E1740')
-    this.createSky(width, height)
+    this.createSky()
     this.createHeader(width)
     this.createBackButton()
-    this.createFlightZone(width, height)
-    this.player = this.createPlayer(width / 2, height - 118)
+    this.createFlightZone(width)
+    this.player = this.createPlayer(width / 2, this.lowestY() + 14)
     this.cleanupInput = inputManager.onInput((action) => this.handleInput(action))
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup())
     this.createStartScreen(width, height)
@@ -122,14 +123,24 @@ export class ThunderFlightScene extends Phaser.Scene {
     this.refreshHud()
   }
 
-  private createSky(width: number, height: number) {
+  /** The ship stays above the bottom edge, and above the joystick on upright screens. */
+  private lowestY() {
+    const { height, bottom, portrait } = stage(this)
+    return portrait ? bottom - 330 : height - 132
+  }
+
+  private createSky() {
     const graphics = this.add.graphics()
-    const gradient = graphics.fillGradientStyle(0x0D1538, 0x0D1538, 0x211447, 0x211447, 1)
-    gradient.fillRect(0, 0, width, height)
+    onStage(this, (area) => {
+      graphics.clear()
+      graphics.fillGradientStyle(0x0D1538, 0x0D1538, 0x211447, 0x211447, 1)
+      graphics.fillRect(area.left, area.top, area.fullWidth, area.fullHeight)
+    })
+    const { left, fullWidth, bottom } = stage(this)
     for (let index = 0; index < 75; index += 1) {
       const star = this.add.circle(
-        (index * 97) % width,
-        95 + ((index * 57) % (height - 170)),
+        left + (index * 97) % fullWidth,
+        95 + ((index * 57) % (bottom - 170)),
         index % 5 === 0 ? 2.4 : 1.2,
         index % 7 === 0 ? 0xF9E7A4 : 0xA8D8FF,
         0.75,
@@ -140,27 +151,29 @@ export class ThunderFlightScene extends Phaser.Scene {
   }
 
   private createHeader(width: number) {
-    this.add.rectangle(width / 2, 49, 466, 74, 0x172553, 0.92)
+    // Upright: a little to the right, to leave room for the back button.
+    const center = stage(this).portrait ? 374 : width / 2
+    this.add.rectangle(center, 49, 466, 74, 0x172553, 0.92)
       .setStrokeStyle(2, 0x668FDB, 0.78)
-    this.add.text(width / 2, 29, 'Thunder Flight', {
+    this.add.text(center, 29, 'Thunder Flight', {
       fontSize: '30px',
       color: '#F3F7FF',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(0.5)
-    this.scoreText = this.add.text(width / 2 - 212, 66, '', {
+    this.scoreText = this.add.text(center - 212, 66, '', {
       fontSize: '18px',
       color: '#FFE58A',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(0, 0.5)
-    this.waveText = this.add.text(width / 2, 66, '', {
+    this.waveText = this.add.text(center, 66, '', {
       fontSize: '18px',
       color: '#B8D8FF',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(0.5)
-    this.heartsText = this.add.text(width / 2 + 212, 66, '', {
+    this.heartsText = this.add.text(center + 212, 66, '', {
       fontSize: '17px',
       color: '#FFB9C4',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
@@ -171,7 +184,7 @@ export class ThunderFlightScene extends Phaser.Scene {
       color: '#D4E6FF',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
     }).setOrigin(0, 0.5)
-    this.effectText = this.add.text(this.scale.width - 26, 115, '', {
+    this.effectText = this.add.text(stage(this).width - 26, 115, '', {
       fontSize: '16px',
       color: '#A9F5DB',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
@@ -223,18 +236,18 @@ export class ThunderFlightScene extends Phaser.Scene {
     return this.add.container(x, y, [aura, leftFlame, rightFlame, leftWing, rightWing, hull, hullShade, cockpit, noseLight])
   }
 
-  private createFlightZone(width: number, height: number) {
-    const zone = this.add.zone(width / 2, (height + 92) / 2, width, height - 236)
+  private createFlightZone(width: number) {
+    const zone = this.add.zone(width / 2, 95, COVER, COVER).setOrigin(0.5, 0)
       .setInteractive({ useHandCursor: true })
-    zone.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.movePlayerTo(pointer.x, pointer.y))
+    zone.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.movePlayerTo(pointer.worldX, pointer.worldY))
     zone.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.isDown) this.movePlayerTo(pointer.x, pointer.y)
+      if (pointer.isDown) this.movePlayerTo(pointer.worldX, pointer.worldY)
     })
   }
 
-  private spawnEnemy(startY = -54, startX?: number) {
+  private spawnEnemy(startY = stage(this).top - 54, startX?: number) {
     if (!this.gameStarted || this.paused || this.gameEnded || this.enemies.length >= 7) return
-    const width = this.scale.width
+    const width = stage(this).width
     const health = this.wave >= 3 && Math.random() < 0.25 ? 2 : 1
     const hue = health === 2 ? 0xEF8B61 : 0xA58AEB
     const shadow = this.add.ellipse(0, 19, 44, 15, 0x080D2B, 0.3)
@@ -250,14 +263,14 @@ export class ThunderFlightScene extends Phaser.Scene {
     this.enemies.push({
       sprite,
       health,
-      speed: Phaser.Math.Between(72, 112) + this.wave * 8,
+      speed: (Phaser.Math.Between(72, 112) + this.wave * 8) * (stage(this).portrait ? 1.35 : 1),
       drift: Phaser.Math.FloatBetween(0.7, 1.45),
       phase: Phaser.Math.FloatBetween(0, Math.PI * 2),
       points: health === 2 ? 2 : 1,
     })
   }
 
-  private spawnItem(kindOverride?: FlightItemKind, startY = -38, startX?: number) {
+  private spawnItem(kindOverride?: FlightItemKind, startY = stage(this).top - 38, startX?: number) {
     if (!this.gameStarted || this.paused || this.gameEnded || this.items.length >= 3) return
     const kinds: FlightItemKind[] = ['power', 'shield', 'turbo', 'magnet', 'star']
     const kind = kindOverride ?? Phaser.Utils.Array.GetRandom(kinds)
@@ -276,7 +289,7 @@ export class ThunderFlightScene extends Phaser.Scene {
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
       fontStyle: 'bold',
     }).setOrigin(0.5)
-    const sprite = this.add.container(startX ?? Phaser.Math.Between(70, this.scale.width - 70), startY, [orb, label])
+    const sprite = this.add.container(startX ?? Phaser.Math.Between(70, stage(this).width - 70), startY, [orb, label])
     this.items.push({ kind, sprite, speed: Phaser.Math.Between(72, 96) })
   }
 
@@ -293,9 +306,10 @@ export class ThunderFlightScene extends Phaser.Scene {
   private updateStarfield(delta: number) {
     this.stars.forEach((star) => {
       star.y += (star.getData('speed') as number) * delta / 1000
-      if (star.y > this.scale.height - 80) {
+      const { left, right, bottom } = stage(this)
+      if (star.y > bottom) {
         star.y = 116
-        star.x = Phaser.Math.Between(15, this.scale.width - 15)
+        star.x = Phaser.Math.Between(left, right)
       }
     })
   }
@@ -337,7 +351,7 @@ export class ThunderFlightScene extends Phaser.Scene {
         this.damagePlayer()
         return false
       }
-      if (enemy.sprite.y > this.scale.height + 70) {
+      if (enemy.sprite.y > stage(this).bottom + 70) {
         enemy.sprite.destroy()
         return false
       }
@@ -358,7 +372,7 @@ export class ThunderFlightScene extends Phaser.Scene {
         item.sprite.destroy()
         return false
       }
-      if (item.sprite.y > this.scale.height + 55) {
+      if (item.sprite.y > stage(this).bottom + 55) {
         item.sprite.destroy()
         return false
       }
@@ -450,16 +464,16 @@ export class ThunderFlightScene extends Phaser.Scene {
 
   private movePlayerTo(x: number, y: number) {
     if (!this.gameStarted || this.paused || this.gameEnded) return
-    const targetX = Phaser.Math.Clamp(x, 76, this.scale.width - 76)
-    const targetY = Phaser.Math.Clamp(y, 178, this.scale.height - 132)
+    const targetX = Phaser.Math.Clamp(x, 76, stage(this).width - 76)
+    const targetY = Phaser.Math.Clamp(y, 178, this.lowestY())
     this.tweens.killTweensOf(this.player)
     this.tweens.add({ targets: this.player, x: targetX, y: targetY, duration: 90, ease: 'Sine.easeOut' })
   }
 
   private movePlayerByAxis(horizontal: number, vertical: number, seconds: number) {
     const speed = this.turboTime > 0 ? 520 : 360
-    const targetX = Phaser.Math.Clamp(this.player.x + horizontal * speed * seconds, 76, this.scale.width - 76)
-    const targetY = Phaser.Math.Clamp(this.player.y + vertical * speed * seconds, 178, this.scale.height - 132)
+    const targetX = Phaser.Math.Clamp(this.player.x + horizontal * speed * seconds, 76, stage(this).width - 76)
+    const targetY = Phaser.Math.Clamp(this.player.y + vertical * speed * seconds, 178, this.lowestY())
     this.tweens.killTweensOf(this.player)
     this.player.x = targetX
     this.player.y = targetY
@@ -494,7 +508,7 @@ export class ThunderFlightScene extends Phaser.Scene {
   }
 
   private createStartScreen(width: number, height: number) {
-    const shade = this.add.rectangle(width / 2, height / 2, width, height, 0x07102D, 0.92)
+    const shade = this.add.rectangle(width / 2, height / 2, COVER, COVER, 0x07102D, 0.92)
     const title = this.add.text(width / 2, 168, 'Thunder Flight', {
       fontSize: '54px',
       color: '#EDF5FF',
@@ -515,7 +529,7 @@ export class ThunderFlightScene extends Phaser.Scene {
       align: 'center',
       lineSpacing: 5,
     }).setOrigin(0.5)
-    this.startOverlay = this.add.container(0, 0, [shade, title, subtitle, hint]).setDepth(30)
+    this.startOverlay = this.add.container(0, (height - 720) / 2, [shade, title, subtitle, hint]).setDepth(30)
     const choices: Array<{ difficulty: FlightDifficulty; label: string; detail: string; color: number }> = [
       { difficulty: 'easy', label: 'Easy take-off', detail: 'Good for a first flight', color: 0x4DAA87 },
       { difficulty: 'normal', label: 'Star cruise', detail: 'Recommended pace', color: 0x547FDB },
@@ -558,7 +572,7 @@ export class ThunderFlightScene extends Phaser.Scene {
     this.enemyEvent = this.time.addEvent({ delay: enemyDelay, loop: true, callback: () => this.spawnEnemy() })
     this.itemEvent = this.time.addEvent({ delay: itemDelay, loop: true, callback: () => this.spawnItem() })
     this.fireEvent = this.time.addEvent({ delay: 280, loop: true, callback: () => this.autoFire() })
-    const { width } = this.scale
+    const { width } = stage(this)
     this.spawnEnemy(170, width * 0.28)
     this.spawnEnemy(230, width * 0.5)
     this.spawnEnemy(170, width * 0.72)
@@ -576,8 +590,8 @@ export class ThunderFlightScene extends Phaser.Scene {
       return
     }
     inputManager.setControlProfile(CONTROL_PROFILES.flightPaused)
-    const { width, height } = this.scale
-    const shade = this.add.rectangle(width / 2, height / 2, width, height, 0x07102D, 0.8)
+    const { width, height } = stage(this)
+    const shade = this.add.rectangle(width / 2, height / 2, COVER, COVER, 0x07102D, 0.8)
     const panel = this.add.rectangle(width / 2, height / 2, 430, 250, 0x172553, 0.98)
       .setStrokeStyle(3, 0x86B6FF, 0.9)
     const title = this.add.text(width / 2, height / 2 - 66, 'Paused', {
@@ -611,7 +625,7 @@ export class ThunderFlightScene extends Phaser.Scene {
   }
 
   private announceWave() {
-    const banner = this.add.text(this.scale.width / 2, 164, `Wave ${this.wave}`, {
+    const banner = this.add.text(stage(this).width / 2, 164, `Wave ${this.wave}`, {
       fontSize: '34px',
       color: '#F3F7FF',
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
@@ -630,7 +644,7 @@ export class ThunderFlightScene extends Phaser.Scene {
   }
 
   private showFeedback(message: string, color: string) {
-    const text = this.add.text(this.scale.width / 2, this.player.y - 98, message, {
+    const text = this.add.text(stage(this).width / 2, this.player.y - 98, message, {
       fontSize: '21px',
       color,
       fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif',
@@ -663,7 +677,7 @@ export class ThunderFlightScene extends Phaser.Scene {
     audioManager.playEffect(success ? 'success' : 'fail')
     const starsEarned = success ? 3 : Math.min(2, Math.floor(this.score / 8))
     if (starsEarned > 0) useGameStore.getState().addStars(starsEarned)
-    const panel = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, 480, 240, 0xFFFFFF, 0.97)
+    const panel = this.add.rectangle(stage(this).width / 2, stage(this).height / 2, 480, 240, 0xFFFFFF, 0.97)
       .setStrokeStyle(4, success ? 0xF7D857 : 0x668FDB)
     this.add.text(panel.x, panel.y - 66, success ? 'Sky saved!' : 'The ship is resting in the harbor', {
       fontSize: '32px',

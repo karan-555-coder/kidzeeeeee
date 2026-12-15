@@ -9,8 +9,4 @@ final class GameBridgeViewController: CAPBridgeViewController {
     override var shouldAutorotate: Bool {
         true
     }
-
-    override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
-        .portrait
-    }
 }

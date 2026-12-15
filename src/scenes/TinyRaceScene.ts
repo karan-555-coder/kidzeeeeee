@@ -3,10 +3,13 @@ import { audioManager } from '../audio/AudioManager'
 import { GameAction, inputManager } from '../input/InputManager'
 import { CONTROL_PROFILES } from '../input/controlProfiles'
 import { useGameStore } from '../store/gameStore'
-import { ThreeRaceRenderer } from './ThreeRaceRenderer'
-import type { RaceVisual, RaceVisualKind } from './ThreeRaceRenderer'
+import type { RaceVisual, RaceVisualKind, ThreeRaceRenderer } from './ThreeRaceRenderer'
+import { COVER, stage } from '../ui/stage'
 
 type RoadEntityKind = RaceVisualKind
+
+/** The 3D engine is large and only this game uses it, so it is loaded separately. */
+export const loadRaceRenderer = () => import('./ThreeRaceRenderer')
 
 interface RoadEntity {
   kind: RoadEntityKind
@@ -18,7 +21,8 @@ interface RoadEntity {
 
 export class TinyRaceScene extends Phaser.Scene {
   private readonly finishDistance = 720
-  private raceRenderer!: ThreeRaceRenderer
+  private raceRenderer: ThreeRaceRenderer | null = null
+  private visit = 0
   private entities: RoadEntity[] = []
   private cleanupInput: (() => void) | null = null
   private obstacleEvent!: Phaser.Time.TimerEvent
@@ -73,15 +77,34 @@ export class TinyRaceScene extends Phaser.Scene {
     this.paused = false
     this.gameEnded = false
 
-    const { width, height } = this.scale
+    const visit = ++this.visit
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.visit += 1
+      this.cleanup()
+    })
+    this.cameras.main.setBackgroundColor('rgba(0,0,0,0)')
+    const loading = this.add.text(stage(this).width / 2, stage(this).height / 2, 'Getting the road ready…', {
+      fontSize: '28px', color: '#FFFFFF', fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif', fontStyle: 'bold',
+    }).setOrigin(0.5)
+    void loadRaceRenderer().then(({ ThreeRaceRenderer: Renderer }) => {
+      if (visit !== this.visit) return
+      loading.destroy()
+      this.startRace(Renderer)
+    }).catch((error) => {
+      console.warn('The 3D race could not start.', error)
+      if (visit === this.visit) this.returnToHub()
+    })
+  }
+
+  private startRace(Renderer: typeof ThreeRaceRenderer) {
+    const { width, height } = stage(this)
     const host = this.game.canvas.parentElement
     if (!host) throw new Error('Racing scene requires a game container')
 
-    this.cameras.main.setBackgroundColor('rgba(0,0,0,0)')
-    this.raceRenderer = new ThreeRaceRenderer(host, this.game.canvas)
+    this.raceRenderer = new Renderer(host, this.game.canvas)
     this.createHud(width)
     this.createBackButton()
-    this.createRoadInput(width, height)
+    this.createRoadInput()
     this.obstacleEvent = this.time.addEvent({ delay: 1500, loop: true, callback: () => this.spawnBarrier() })
     this.coinEvent = this.time.addEvent({ delay: 740, loop: true, callback: () => this.spawnCoin() })
     this.itemEvent = this.time.addEvent({ delay: 5200, loop: true, callback: () => this.spawnItem() })
@@ -92,14 +115,13 @@ export class TinyRaceScene extends Phaser.Scene {
     this.spawnBarrier(-82, 0)
     this.spawnItem('shield', -118, -1)
     this.cleanupInput = inputManager.onInput((action) => this.handleInput(action))
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup())
     this.createTutorial(width, height)
     inputManager.setControlProfile(CONTROL_PROFILES.raceTutorial)
     this.refreshHud()
   }
 
   update(_time: number, delta: number) {
-    if (this.tutorialOverlay || this.paused || this.gameEnded) return
+    if (!this.raceRenderer || this.tutorialOverlay || this.paused || this.gameEnded) return
     const seconds = delta / 1000
     const pace = this.boostTime > 0 ? 1.64 : 1
     this.distance += seconds * 18 * pace
@@ -107,7 +129,7 @@ export class TinyRaceScene extends Phaser.Scene {
     this.magnetTime = Math.max(0, this.magnetTime - seconds)
     this.boostTime = Math.max(0, this.boostTime - seconds)
     this.raceRenderer.update(seconds, this.laneIndex - 1, this.shieldTime > 0, this.boostTime > 0)
-    this.updateEntities(seconds, pace)
+    this.updateEntities(this.raceRenderer, seconds, pace)
     this.refreshHud()
     if (this.distance >= this.finishDistance) this.finishGame(true)
   }
@@ -170,17 +192,19 @@ export class TinyRaceScene extends Phaser.Scene {
     button.on('pointerdown', () => this.returnToHub())
   }
 
-  private createRoadInput(width: number, height: number) {
-    const roadInput = this.add.zone(width / 2, (height + 118) / 2, width, height - 180)
+  private createRoadInput() {
+    const { width } = stage(this)
+    // Everything below the numbers at the top, on any screen.
+    const roadInput = this.add.zone(width / 2, 118, COVER, COVER).setOrigin(0.5, 0)
       .setInteractive({ useHandCursor: true })
     roadInput.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (this.tutorialOverlay || this.paused || this.gameEnded) return
-      this.laneIndex = pointer.x < width * 0.34 ? 0 : pointer.x > width * 0.66 ? 2 : 1
+      this.laneIndex = pointer.worldX < width * 0.34 ? 0 : pointer.worldX > width * 0.66 ? 2 : 1
     })
   }
 
   private createTutorial(width: number, height: number) {
-    const shade = this.add.rectangle(width / 2, height / 2, width, height, 0x102228, 0.76)
+    const shade = this.add.rectangle(width / 2, height / 2, COVER, COVER, 0x102228, 0.76)
     const panel = this.add.rectangle(width / 2, height / 2, 590, 330, 0xF3FFFF, 0.98)
       .setStrokeStyle(4, 0x5BC6C1, 0.95)
     const title = this.add.text(width / 2, height / 2 - 118, 'How to play Rickshaw Race', {
@@ -204,46 +228,46 @@ export class TinyRaceScene extends Phaser.Scene {
   }
 
   private spawnBarrier(startZ = -176, laneOverride?: number) {
-    if (this.tutorialOverlay || this.paused || this.gameEnded || this.entities.filter((entity) => entity.kind === 'barrier').length >= 4) return
+    if (!this.raceRenderer || this.tutorialOverlay || this.paused || this.gameEnded || this.entities.filter((entity) => entity.kind === 'barrier').length >= 4) return
     const lane = laneOverride ?? Phaser.Math.Between(-1, 1)
     const visual = this.raceRenderer.createVisual('barrier', lane, startZ)
     this.entities.push({ kind: 'barrier', lane, visual, speed: Phaser.Math.Between(28, 35) + this.level * 1.2, z: startZ })
   }
 
   private spawnCoin(startZ = -156, laneOverride?: number) {
-    if (this.tutorialOverlay || this.paused || this.gameEnded || this.entities.filter((entity) => entity.kind === 'coin').length >= 8) return
+    if (!this.raceRenderer || this.tutorialOverlay || this.paused || this.gameEnded || this.entities.filter((entity) => entity.kind === 'coin').length >= 8) return
     const lane = laneOverride ?? Phaser.Math.Between(-1, 1)
     const visual = this.raceRenderer.createVisual('coin', lane, startZ)
     this.entities.push({ kind: 'coin', lane, visual, speed: Phaser.Math.Between(25, 30), z: startZ })
   }
 
   private spawnItem(kindOverride?: Exclude<RoadEntityKind, 'coin' | 'barrier'>, startZ = -184, laneOverride?: number) {
-    if (this.tutorialOverlay || this.paused || this.gameEnded || this.entities.some((entity) => entity.kind === 'shield' || entity.kind === 'turbo' || entity.kind === 'magnet')) return
+    if (!this.raceRenderer || this.tutorialOverlay || this.paused || this.gameEnded || this.entities.some((entity) => entity.kind === 'shield' || entity.kind === 'turbo' || entity.kind === 'magnet')) return
     const kind = kindOverride ?? Phaser.Utils.Array.GetRandom(['shield', 'turbo', 'magnet'] as const)
     const lane = laneOverride ?? Phaser.Math.Between(-1, 1)
     const visual = this.raceRenderer.createVisual(kind, lane, startZ)
     this.entities.push({ kind, lane, visual, speed: 27, z: startZ })
   }
 
-  private updateEntities(seconds: number, pace: number) {
+  private updateEntities(race: ThreeRaceRenderer, seconds: number, pace: number) {
     this.entities = this.entities.filter((entity) => {
       entity.z += entity.speed * seconds * pace
       let lane = entity.lane
-      if (entity.kind === 'coin' && this.magnetTime > 0 && entity.z > this.raceRenderer.playerZ - 24) {
+      if (entity.kind === 'coin' && this.magnetTime > 0 && entity.z > race.playerZ - 24) {
         const playerLane = this.laneIndex - 1
         if (Math.abs(entity.lane - playerLane) <= 1) lane = playerLane
       }
-      this.raceRenderer.updateVisual(entity.visual, lane, entity.z, seconds)
+      race.updateVisual(entity.visual, lane, entity.z, seconds)
 
-      const laneDistance = Math.abs(this.raceRenderer.playerX - this.raceRenderer.laneToX(lane))
-      const closeEnough = Math.abs(entity.z - this.raceRenderer.playerZ) < 2.1 && laneDistance < 1.55
+      const laneDistance = Math.abs(race.playerX - race.laneToX(lane))
+      const closeEnough = Math.abs(entity.z - race.playerZ) < 2.1 && laneDistance < 1.55
       if (closeEnough) {
         this.resolveEntity(entity)
-        this.raceRenderer.removeVisual(entity.visual)
+        race.removeVisual(entity.visual)
         return false
       }
 
-      if (entity.z > this.raceRenderer.playerZ + 8) {
+      if (entity.z > race.playerZ + 8) {
         if (entity.kind === 'barrier') {
           this.passedTraffic += 1
           this.score += 150 * this.level
@@ -252,7 +276,7 @@ export class TinyRaceScene extends Phaser.Scene {
             this.showFeedback(`LEVEL ${this.level} · Traffic speeds up`, '#FFF0A5')
           }
         }
-        this.raceRenderer.removeVisual(entity.visual)
+        race.removeVisual(entity.visual)
         return false
       }
       return true
@@ -329,6 +353,7 @@ export class TinyRaceScene extends Phaser.Scene {
   private handleInput(action: GameAction) {
     if (this.tutorialOverlay) {
       if (action === GameAction.CONFIRM || action === GameAction.OPTION_1) this.dismissTutorial()
+      if (action === GameAction.BACK) this.returnToHub()
       return
     }
     if (action === GameAction.BACK) {
@@ -363,8 +388,8 @@ export class TinyRaceScene extends Phaser.Scene {
       return
     }
     inputManager.setControlProfile(CONTROL_PROFILES.racePaused)
-    const { width, height } = this.scale
-    const shade = this.add.rectangle(width / 2, height / 2, width, height, 0x081317, 0.78)
+    const { width, height } = stage(this)
+    const shade = this.add.rectangle(width / 2, height / 2, COVER, COVER, 0x081317, 0.78)
     const panel = this.add.rectangle(width / 2, height / 2, 420, 236, 0x102228, 0.98)
       .setStrokeStyle(3, 0x5BC6C1, 0.92)
     const title = this.add.text(width / 2, height / 2 - 60, 'Race paused', {
@@ -412,7 +437,7 @@ export class TinyRaceScene extends Phaser.Scene {
     audioManager.playEffect(success ? 'success' : 'fail')
     const starsEarned = success ? Math.min(3, 1 + Math.floor(this.coins / 12)) : Math.min(2, Math.floor(this.coins / 8))
     if (starsEarned > 0) useGameStore.getState().addStars(starsEarned)
-    const panel = this.add.rectangle(this.scale.width / 2, this.scale.height / 2, 480, 254, 0x102228, 0.98)
+    const panel = this.add.rectangle(stage(this).width / 2, stage(this).height / 2, 480, 254, 0x102228, 0.98)
       .setStrokeStyle(4, success ? 0xF1BB52 : 0x6EA8B5)
     this.add.text(panel.x, panel.y - 66, success ? 'Reached the finish safely!' : 'Time for a short rest', {
       fontSize: '32px', color: '#F4FFFF', fontFamily: '"Baloo 2", Nunito, Segoe UI, Arial, sans-serif', fontStyle: 'bold',
@@ -443,6 +468,7 @@ export class TinyRaceScene extends Phaser.Scene {
     this.entities.forEach((entity) => this.raceRenderer?.removeVisual(entity.visual))
     this.entities = []
     this.raceRenderer?.dispose()
+    this.raceRenderer = null
     this.pauseOverlay?.destroy(true)
     this.tutorialOverlay?.destroy(true)
   }
